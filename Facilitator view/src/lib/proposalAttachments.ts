@@ -17,11 +17,23 @@ export interface CarriedAttachmentFile {
   tooLargeForInline?: boolean;
 }
 
+export type DeptHeadClearanceStatus = "pending" | "approved" | "revision" | "rejected";
+
+export interface CarriedDeptHeadClearance {
+  requiresDeptHeadReview?: boolean;
+  status?: DeptHeadClearanceStatus | null;
+  feedback?: string | null;
+  approvedAt?: string | null;
+  reviewedBy?: string | null;
+  estimatedBudget?: number | null;
+}
+
 export interface CarriedProposalBundle {
   files: CarriedAttachmentFile[];
   preScreen?: PreScreenResult | null;
   aiStatus?: ProposalAiLifecycleStatus | null;
   aiUpdatedAt?: string | null;
+  deptHeadClearance?: CarriedDeptHeadClearance | null;
 }
 
 export interface DecodedProposalDescription {
@@ -30,6 +42,7 @@ export interface DecodedProposalDescription {
   preScreen: PreScreenResult | null;
   aiStatus: ProposalAiLifecycleStatus | null;
   aiUpdatedAt: string | null;
+  deptHeadClearance: CarriedDeptHeadClearance | null;
 }
 
 function arrayBufferToBase64(buffer: ArrayBuffer): string {
@@ -98,7 +111,12 @@ export function encodeProposalDescriptionWithAttachments(
   bundle: CarriedProposalBundle
 ): string {
   const trimmed = cleanDescription.trim();
-  if (bundle.files.length === 0 && !bundle.preScreen && !bundle.aiStatus) {
+  if (
+    bundle.files.length === 0 &&
+    !bundle.preScreen &&
+    !bundle.aiStatus &&
+    !bundle.deptHeadClearance
+  ) {
     return trimmed;
   }
   const serialized = JSON.stringify({
@@ -106,6 +124,7 @@ export function encodeProposalDescriptionWithAttachments(
     preScreen: bundle.preScreen ?? null,
     aiStatus: bundle.aiStatus ?? null,
     aiUpdatedAt: bundle.aiUpdatedAt ?? new Date().toISOString(),
+    ...(bundle.deptHeadClearance ? { deptHeadClearance: bundle.deptHeadClearance } : {}),
   });
   return `${trimmed}${MARKER_START}${serialized}${MARKER_END}`;
 }
@@ -113,30 +132,26 @@ export function encodeProposalDescriptionWithAttachments(
 export function decodeProposalDescription(
   rawDescription?: string | null
 ): DecodedProposalDescription {
+  const empty: DecodedProposalDescription = {
+    cleanDescription: rawDescription || "",
+    files: [],
+    preScreen: null,
+    aiStatus: null,
+    aiUpdatedAt: null,
+    deptHeadClearance: null,
+  };
   if (!rawDescription) {
-    return { cleanDescription: "", files: [], preScreen: null, aiStatus: null, aiUpdatedAt: null };
+    return { ...empty, cleanDescription: "" };
   }
 
   const startIdx = rawDescription.indexOf(MARKER_START);
   if (startIdx === -1) {
-    return {
-      cleanDescription: rawDescription,
-      files: [],
-      preScreen: null,
-      aiStatus: null,
-      aiUpdatedAt: null,
-    };
+    return empty;
   }
 
   const endIdx = rawDescription.indexOf(MARKER_END, startIdx + MARKER_START.length);
   if (endIdx === -1) {
-    return {
-      cleanDescription: rawDescription,
-      files: [],
-      preScreen: null,
-      aiStatus: null,
-      aiUpdatedAt: null,
-    };
+    return empty;
   }
 
   const cleanDescription = rawDescription.slice(0, startIdx).trim();
@@ -150,14 +165,12 @@ export function decodeProposalDescription(
       preScreen: parsed.preScreen ?? null,
       aiStatus: parsed.aiStatus ?? null,
       aiUpdatedAt: parsed.aiUpdatedAt ?? null,
+      deptHeadClearance: parsed.deptHeadClearance ?? null,
     };
   } catch {
     return {
+      ...empty,
       cleanDescription,
-      files: [],
-      preScreen: null,
-      aiStatus: null,
-      aiUpdatedAt: null,
     };
   }
 }

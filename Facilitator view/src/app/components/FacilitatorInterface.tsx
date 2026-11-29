@@ -40,6 +40,7 @@ import {
   encodeProposalDescriptionWithAttachments,
   fileToCarriedAttachment,
   type CarriedAttachmentFile,
+  type CarriedDeptHeadClearance,
 } from "../../lib/proposalAttachments";
 
 export interface FacilitatorUser {
@@ -150,8 +151,9 @@ export function FacilitatorInterface({
   const [hasExternalGuests, setHasExternalGuests] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
-  // Standard file attachment states
+  // Standard file attachment states (APF strictly required; RF, Waivers & Supporting forms conditional)
   const [apfFile, setApfFile] = useState<File | null>(null);
+  const [requisitionFile, setRequisitionFile] = useState<File | null>(null);
   const [waiverFile, setWaiverFile] = useState<File | null>(null);
   const [supportingFile, setSupportingFile] = useState<File | null>(null);
 
@@ -176,6 +178,7 @@ export function FacilitatorInterface({
     setEstimatedBudget("");
     setHasExternalGuests(false);
     setApfFile(null);
+    setRequisitionFile(null);
     setWaiverFile(null);
     setSupportingFile(null);
   };
@@ -201,8 +204,14 @@ export function FacilitatorInterface({
       .map((att) => carriedAttachmentToFile(att))
       .filter((f): f is File => Boolean(f));
     setApfFile(rehydrated[0] || null);
-    setWaiverFile(rehydrated[1] || null);
-    setSupportingFile(rehydrated[2] || null);
+    setRequisitionFile(
+      rehydrated.find((f, idx) => idx > 0 && /req|\brf\b|budget/i.test(f.name)) || null
+    );
+    const remaining = rehydrated.filter(
+      (f, idx) => idx > 0 && !/req|\brf\b|budget/i.test(f.name)
+    );
+    setWaiverFile(remaining[0] || null);
+    setSupportingFile(remaining[1] || null);
     setActiveNav("submit");
   };
 
@@ -290,17 +299,45 @@ export function FacilitatorInterface({
     cleanDesc: string,
     carriedFiles: CarriedAttachmentFile[],
     auditResult: PreScreenResult | null,
-    lifecycleStatus: "COMPLETE" | "DEFECTIVE" | "FAILED"
+    lifecycleStatus: "COMPLETE" | "DEFECTIVE" | "FAILED",
+    baseDeptHeadClearance?: CarriedDeptHeadClearance | null
   ) => {
     if (auditResult) {
       aiLocalCache.savePreScreen(eventId, auditResult);
     }
+
+    const fc = auditResult?.formCompliance;
+    const aiNeedsDeptHead = Boolean(
+      fc &&
+        (fc.requiresDeptHeadBudgetReview ||
+          fc.requisitionFormDetected ||
+          fc.requisitionFormRequired ||
+          (fc.detectedBudgetTotal ?? 0) > 0)
+    );
+    const resolvedBudget =
+      (baseDeptHeadClearance?.estimatedBudget && baseDeptHeadClearance.estimatedBudget > 0
+        ? baseDeptHeadClearance.estimatedBudget
+        : null) ??
+      (fc?.detectedBudgetTotal && fc.detectedBudgetTotal > 0 ? fc.detectedBudgetTotal : null);
+
+    const effectiveDeptHeadClearance: CarriedDeptHeadClearance | null =
+      baseDeptHeadClearance || aiNeedsDeptHead
+        ? {
+            requiresDeptHeadReview: true,
+            status: baseDeptHeadClearance?.status ?? "pending",
+            feedback: baseDeptHeadClearance?.feedback ?? null,
+            approvedAt: baseDeptHeadClearance?.approvedAt ?? null,
+            reviewedBy: baseDeptHeadClearance?.reviewedBy ?? null,
+            estimatedBudget: resolvedBudget,
+          }
+        : null;
 
     const updatedDescription = encodeProposalDescriptionWithAttachments(cleanDesc, {
       files: carriedFiles,
       preScreen: auditResult,
       aiStatus: lifecycleStatus,
       aiUpdatedAt: new Date().toISOString(),
+      deptHeadClearance: effectiveDeptHeadClearance,
     });
 
     const { error: extErr } = await supabase
@@ -309,6 +346,13 @@ export function FacilitatorInterface({
         description: updatedDescription,
         ai_audit_status: lifecycleStatus,
         ...(auditResult ? { ai_prescreen_result: auditResult } : {}),
+        ...(effectiveDeptHeadClearance?.requiresDeptHeadReview
+          ? {
+              requires_dept_head_review: true,
+              dept_head_status: effectiveDeptHeadClearance.status ?? "pending",
+              ...(resolvedBudget !== null ? { estimated_budget: resolvedBudget } : {}),
+            }
+          : {}),
         updated_at: new Date().toISOString(),
       })
       .eq("event_id", eventId);
@@ -331,7 +375,7 @@ export function FacilitatorInterface({
       editingEvent && (existingCarriedFiles.length > 0 || Boolean(editingEvent.document_path));
 
     if (!apfFile && !hasExistingDocument) {
-      alert("Missing Required Document: Please attach the Signed APF Form before submitting.");
+      alert("Missing Required Document: Please attach the Signed APF Form (SAO-TEMP1) before submitting.");
       return;
     }
 
@@ -341,6 +385,9 @@ export function FacilitatorInterface({
     const documentPath = apfFile
       ? await tryUploadToStorage(apfFile, "apf")
       : editingEvent?.document_path || null;
+    const requisitionPath = requisitionFile
+      ? await tryUploadToStorage(requisitionFile, "requisition")
+      : null;
     const waiverPath = waiverFile
       ? await tryUploadToStorage(waiverFile, "waivers")
       : editingEvent?.waiver_path || null;
@@ -350,6 +397,9 @@ export function FacilitatorInterface({
 
     const documentPublicUrl = documentPath
       ? supabase.storage.from(DEFAULT_STORAGE_BUCKET).getPublicUrl(documentPath).data?.publicUrl || null
+      : null;
+    const requisitionPublicUrl = requisitionPath
+      ? supabase.storage.from(DEFAULT_STORAGE_BUCKET).getPublicUrl(requisitionPath).data?.publicUrl || null
       : null;
     const waiverPublicUrl = waiverPath
       ? supabase.storage.from(DEFAULT_STORAGE_BUCKET).getPublicUrl(waiverPath).data?.publicUrl || null
@@ -365,6 +415,10 @@ export function FacilitatorInterface({
     if (apfFile && isSupportedDocumentFile(apfFile)) {
       filesToAnalyze.push(apfFile);
       carriedFiles.push(await fileToCarriedAttachment(apfFile, documentPublicUrl));
+    }
+    if (requisitionFile && isSupportedDocumentFile(requisitionFile)) {
+      filesToAnalyze.push(requisitionFile);
+      carriedFiles.push(await fileToCarriedAttachment(requisitionFile, requisitionPublicUrl));
     }
     if (waiverFile && isSupportedDocumentFile(waiverFile)) {
       filesToAnalyze.push(waiverFile);
@@ -382,6 +436,38 @@ export function FacilitatorInterface({
       });
     }
 
+    const parsedBudgetNum = estimatedBudget ? Number(estimatedBudget) : 0;
+    const hasPositiveBudget = Number.isFinite(parsedBudgetNum) && parsedBudgetNum > 0;
+    const hasRequisitionAttached =
+      Boolean(requisitionFile) ||
+      carriedFiles.some((f) => /req|\brf\b|requisition/i.test(f.name));
+    const existingDecoded = editingEvent
+      ? decodeProposalDescription(editingEvent.description)
+      : null;
+    const initialDeptHeadClearance: CarriedDeptHeadClearance | null =
+      hasPositiveBudget || hasRequisitionAttached
+        ? {
+            requiresDeptHeadReview: true,
+            status:
+              existingDecoded?.deptHeadClearance?.status === "approved" &&
+              existingDecoded?.deptHeadClearance?.estimatedBudget === parsedBudgetNum
+                ? "approved"
+                : "pending",
+            feedback: null,
+            approvedAt:
+              existingDecoded?.deptHeadClearance?.status === "approved" &&
+              existingDecoded?.deptHeadClearance?.estimatedBudget === parsedBudgetNum
+                ? existingDecoded.deptHeadClearance.approvedAt ?? null
+                : null,
+            reviewedBy:
+              existingDecoded?.deptHeadClearance?.status === "approved" &&
+              existingDecoded?.deptHeadClearance?.estimatedBudget === parsedBudgetNum
+                ? existingDecoded.deptHeadClearance.reviewedBy ?? null
+                : null,
+            estimatedBudget: hasPositiveBudget ? parsedBudgetNum : null,
+          }
+        : null;
+
     const cleanDescription = description.trim();
     const initialAiStatus = filesToAnalyze.length > 0 || carriedFiles.some((f) => f.storageUrl) ? "PROCESSING" : null;
     const encodedDescription = encodeProposalDescriptionWithAttachments(cleanDescription, {
@@ -389,6 +475,7 @@ export function FacilitatorInterface({
       preScreen: null,
       aiStatus: initialAiStatus,
       aiUpdatedAt: new Date().toISOString(),
+      deptHeadClearance: initialDeptHeadClearance,
     });
 
     const basePayload = {
@@ -409,6 +496,12 @@ export function FacilitatorInterface({
       proposed_attendees: expectedAttendees ? Number(expectedAttendees) : null,
       estimated_budget: estimatedBudget ? Number(estimatedBudget) : null,
       has_external_guests: hasExternalGuests,
+      ...(initialDeptHeadClearance?.requiresDeptHeadReview
+        ? {
+            requires_dept_head_review: true,
+            dept_head_status: initialDeptHeadClearance.status ?? "pending",
+          }
+        : {}),
       ...(initialAiStatus ? { ai_audit_status: initialAiStatus } : {}),
       ...(documentPath ? { document_bucket: DEFAULT_STORAGE_BUCKET, document_path: documentPath } : {}),
       ...(waiverPath ? { waiver_path: waiverPath } : {}),
@@ -508,7 +601,8 @@ export function FacilitatorInterface({
           cleanDescription,
           carriedFiles,
           auditResult,
-          status
+          status,
+          initialDeptHeadClearance
         );
       } catch (err) {
         console.error("[CampusSync AI] Automated audit on submit failed; Admin view will retry automatically:", err);
@@ -517,7 +611,8 @@ export function FacilitatorInterface({
           cleanDescription,
           carriedFiles,
           null,
-          "FAILED"
+          "FAILED",
+          initialDeptHeadClearance
         );
       }
     }
@@ -1028,12 +1123,15 @@ export function FacilitatorInterface({
                     </span>
                     <span className="text-[11px] text-[#5B6678]">PDF, PNG, or JPEG</span>
                   </div>
+                  <p className="text-[11px] text-[#5B6678]">
+                    The <span className="font-semibold text-[#18212F]">Activity Proposal Form (APF — SAO-TEMP1)</span> is strictly required (merged APF + Requisition Form PDFs are accepted). Attach other forms only as needed based on your APF details.
+                  </p>
 
-                  {/* Signed APF Form */}
+                  {/* Signed APF Form (Strictly Required) */}
                   <div className="flex items-center justify-between p-2.5 rounded-none bg-white border border-[#DDE2EA] hover:border-[#24408E]/50 transition">
                     <label className="flex items-center gap-2 text-xs text-[#18212F] cursor-pointer flex-1 min-w-0">
                       <Paperclip className="size-3.5 text-[#24408E] shrink-0" />
-                      <span className="font-medium shrink-0">Signed APF Form *</span>
+                      <span className="font-medium shrink-0">Signed APF Form (SAO-TEMP1) *</span>
                       <span className="text-[11px] text-[#1F7A4D] font-mono truncate ml-auto mr-2">
                         {apfFile
                           ? apfFile.name
@@ -1065,17 +1163,47 @@ export function FacilitatorInterface({
                     )}
                   </div>
 
-                  {/* Participant Waivers */}
+                  {/* Conditional Requisition Form (RF) */}
                   <div className="flex items-center justify-between p-2.5 rounded-none bg-white border border-[#DDE2EA] hover:border-[#24408E]/50 transition">
                     <label className="flex items-center gap-2 text-xs text-[#18212F] cursor-pointer flex-1 min-w-0">
                       <Paperclip className="size-3.5 text-[#24408E] shrink-0" />
-                      <span className="font-medium shrink-0">Participant Waivers (If Off-Campus / MPH1)</span>
+                      <span className="font-medium shrink-0">
+                        Requisition Form (RF — Only if Budget / Purchases Needed)
+                      </span>
                       <span className="text-[11px] text-[#1F7A4D] font-mono truncate ml-auto mr-2">
-                        {waiverFile
-                          ? waiverFile.name
-                          : existingCarriedFiles[1]
-                          ? `${existingCarriedFiles[1].name} (existing)`
-                          : "Choose PDF / PNG / JPEG"}
+                        {requisitionFile ? requisitionFile.name : "Optional / If Separate from APF"}
+                      </span>
+                      <input
+                        key={requisitionFile ? requisitionFile.name : "rf-empty"}
+                        type="file"
+                        accept=".pdf,image/png,image/jpeg"
+                        className="hidden"
+                        onChange={(e) => {
+                          if (e.target.files?.[0]) {
+                            setRequisitionFile(e.target.files[0]);
+                          }
+                        }}
+                      />
+                    </label>
+                    {requisitionFile && (
+                      <button
+                        type="button"
+                        onClick={() => setRequisitionFile(null)}
+                        className="text-[#5B6678] hover:text-[#B3261E] transition p-1 rounded-none hover:bg-[#FBEDEC] cursor-pointer shrink-0"
+                        title="Remove attachment"
+                      >
+                        <X className="size-3.5" />
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Participant Waivers (Conditional) */}
+                  <div className="flex items-center justify-between p-2.5 rounded-none bg-white border border-[#DDE2EA] hover:border-[#24408E]/50 transition">
+                    <label className="flex items-center gap-2 text-xs text-[#18212F] cursor-pointer flex-1 min-w-0">
+                      <Paperclip className="size-3.5 text-[#24408E] shrink-0" />
+                      <span className="font-medium shrink-0">Participant Waivers (Only if Off-Campus / MPH1)</span>
+                      <span className="text-[11px] text-[#1F7A4D] font-mono truncate ml-auto mr-2">
+                        {waiverFile ? waiverFile.name : "Optional / As Needed"}
                       </span>
                       <input
                         key={waiverFile ? waiverFile.name : "waiver-empty"}
@@ -1101,17 +1229,15 @@ export function FacilitatorInterface({
                     )}
                   </div>
 
-                  {/* Additional Supporting Document */}
+                  {/* Additional Supporting Forms (Conditional) */}
                   <div className="flex items-center justify-between p-2.5 rounded-none bg-white border border-[#DDE2EA] hover:border-[#24408E]/50 transition">
                     <label className="flex items-center gap-2 text-xs text-[#18212F] cursor-pointer flex-1 min-w-0">
                       <Paperclip className="size-3.5 text-[#24408E] shrink-0" />
-                      <span className="font-medium shrink-0">Additional Supporting Document (Optional)</span>
+                      <span className="font-medium shrink-0">
+                        Other Supporting Forms (Borrowing / External Co-Org — As Needed)
+                      </span>
                       <span className="text-[11px] text-[#1F7A4D] font-mono truncate ml-auto mr-2">
-                        {supportingFile
-                          ? supportingFile.name
-                          : existingCarriedFiles[2]
-                          ? `${existingCarriedFiles[2].name} (existing)`
-                          : "Choose PDF / PNG / JPEG"}
+                        {supportingFile ? supportingFile.name : "Optional / As Needed"}
                       </span>
                       <input
                         key={supportingFile ? supportingFile.name : "supporting-empty"}

@@ -67,12 +67,26 @@ export interface ExecutiveEventSummary {
   keyHighlights: string[];
 }
 
+export interface FormComplianceSummary {
+  apfDetected: boolean;
+  apfFormVersion: string;
+  requisitionFormDetected: boolean;
+  requisitionFormRequired: boolean;
+  requisitionType: "PAYMENT" | "PURCHASE" | "BOTH" | "NONE";
+  budgetRequested: boolean;
+  detectedBudgetTotal: number;
+  requiresDeptHeadBudgetReview: boolean;
+  detectedActivityNature: string;
+  conditionalFormsTriggered: string[];
+}
+
 export interface PreScreenResult {
   auditStatus?: "COMPLETE" | "DEFECTIVE";
   verdictMessage?: string;
   eventSummary?: ExecutiveEventSummary;
   overallStatus: "PASSED" | "NEEDS_REVISION" | "FLAGGED";
   completenessScore: number;
+  formCompliance?: FormComplianceSummary;
   missingFiles?: string[];
   missingFields?: string[];
   signatureCheck: SignatureCheckResult;

@@ -9,6 +9,7 @@ import {
   Eye,
   EyeOff,
   FileCheck2,
+  FileText,
   Loader2,
   Menu,
   Paperclip,
@@ -114,8 +115,23 @@ function normalizeDeptHeadStatus(value?: string | null): DeptHeadClearanceStatus
 function getDeptHeadClearanceMeta(ev: EventRecord) {
   const decoded = decodeProposalDescription(ev.description);
   const carried = decoded.deptHeadClearance;
+  const effectivePreScreen = ev.ai_prescreen_result ?? decoded.preScreen ?? null;
+  const aiCompliance = effectivePreScreen?.formCompliance;
+  const aiBudget =
+    aiCompliance?.detectedBudgetTotal && aiCompliance.detectedBudgetTotal > 0
+      ? Number(aiCompliance.detectedBudgetTotal)
+      : null;
+
   const rawBudget =
-    ev.estimated_budget !== undefined && ev.estimated_budget !== null
+    ev.estimated_budget !== undefined && ev.estimated_budget !== null && Number(ev.estimated_budget) > 0
+      ? Number(ev.estimated_budget)
+      : carried?.estimatedBudget !== undefined &&
+        carried?.estimatedBudget !== null &&
+        Number(carried.estimatedBudget) > 0
+      ? Number(carried.estimatedBudget)
+      : aiBudget !== null
+      ? aiBudget
+      : ev.estimated_budget !== undefined && ev.estimated_budget !== null
       ? Number(ev.estimated_budget)
       : carried?.estimatedBudget !== undefined && carried?.estimatedBudget !== null
       ? Number(carried.estimatedBudget)
@@ -127,7 +143,10 @@ function getDeptHeadClearanceMeta(ev: EventRecord) {
   const requiresBudgetReview =
     (estimatedBudget ?? 0) > 0 ||
     ev.requires_dept_head_review === true ||
-    carried?.requiresDeptHeadReview === true;
+    carried?.requiresDeptHeadReview === true ||
+    aiCompliance?.requiresDeptHeadBudgetReview === true ||
+    aiCompliance?.requisitionFormDetected === true ||
+    aiCompliance?.requisitionFormRequired === true;
 
   return {
     estimatedBudget,
@@ -1947,6 +1966,100 @@ function ProposalApprovalsView({
                             </li>
                           ))}
                         </ul>
+                      )}
+                    </div>
+                  )}
+
+                  {/* APC APF (SAO-TEMP1) & Conditional Forms Compliance */}
+                  {aiPreScreen.formCompliance && (
+                    <div className="rounded-md bg-[#F7F8FA] p-3 space-y-2 border border-[#DDE2EA]">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-[#18212F] flex items-center gap-1.5">
+                          <FileText className="size-3.5 text-[#24408E]" aria-hidden="true" />
+                          APC Form Compliance (APF &amp; Requisition Form)
+                        </span>
+                        {aiPreScreen.formCompliance.detectedActivityNature &&
+                          aiPreScreen.formCompliance.detectedActivityNature !== "Unspecified" && (
+                            <span className="rounded bg-[#EAEFFA] px-2 py-0.5 text-[11px] font-medium text-[#24408E]">
+                              {aiPreScreen.formCompliance.detectedActivityNature}
+                            </span>
+                          )}
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+                        <div className="rounded border border-[#DDE2EA] bg-white p-2">
+                          <p className="text-[10px] font-semibold uppercase tracking-wide text-[#5B6678]">
+                            APF (Required)
+                          </p>
+                          <p
+                            className={`font-semibold mt-0.5 ${
+                              aiPreScreen.formCompliance.apfDetected
+                                ? "text-[#1F7A4D]"
+                                : "text-[#B3261E]"
+                            }`}
+                          >
+                            {aiPreScreen.formCompliance.apfDetected
+                              ? aiPreScreen.formCompliance.apfFormVersion || "SAO-TEMP1 Detected"
+                              : "Missing APF"}
+                          </p>
+                        </div>
+                        <div className="rounded border border-[#DDE2EA] bg-white p-2">
+                          <p className="text-[10px] font-semibold uppercase tracking-wide text-[#5B6678]">
+                            Requisition Form (RF)
+                          </p>
+                          <p
+                            className={`font-semibold mt-0.5 ${
+                              aiPreScreen.formCompliance.requisitionFormDetected
+                                ? "text-[#24408E]"
+                                : aiPreScreen.formCompliance.requisitionFormRequired
+                                ? "text-[#B3261E]"
+                                : "text-[#1F7A4D]"
+                            }`}
+                          >
+                            {aiPreScreen.formCompliance.requisitionFormDetected
+                              ? `Attached${
+                                  aiPreScreen.formCompliance.requisitionType &&
+                                  aiPreScreen.formCompliance.requisitionType !== "NONE"
+                                    ? ` (${aiPreScreen.formCompliance.requisitionType})`
+                                    : ""
+                                }`
+                              : aiPreScreen.formCompliance.requisitionFormRequired
+                              ? "Required — Missing"
+                              : "Not Required (₱0)"}
+                          </p>
+                        </div>
+                        <div className="rounded border border-[#DDE2EA] bg-white p-2">
+                          <p className="text-[10px] font-semibold uppercase tracking-wide text-[#5B6678]">
+                            Detected Budget
+                          </p>
+                          <p
+                            className={`font-semibold mt-0.5 ${
+                              aiPreScreen.formCompliance.requiresDeptHeadBudgetReview
+                                ? "text-[#8A5A00]"
+                                : "text-[#1F7A4D]"
+                            }`}
+                          >
+                            {aiPreScreen.formCompliance.detectedBudgetTotal > 0
+                              ? formatPhpBudget(aiPreScreen.formCompliance.detectedBudgetTotal)
+                              : aiPreScreen.formCompliance.requisitionFormDetected
+                              ? "RF Attached"
+                              : "₱0.00"}
+                          </p>
+                        </div>
+                      </div>
+                      {aiPreScreen.formCompliance.conditionalFormsTriggered.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-[11px] font-medium text-[#5B6678]">
+                            Conditional forms:
+                          </span>
+                          {aiPreScreen.formCompliance.conditionalFormsTriggered.map((label, idx) => (
+                            <span
+                              key={idx}
+                              className="rounded bg-[#FFF4DC] px-2 py-0.5 text-[11px] font-medium text-[#8A5A00]"
+                            >
+                              {label}
+                            </span>
+                          ))}
+                        </div>
                       )}
                     </div>
                   )}

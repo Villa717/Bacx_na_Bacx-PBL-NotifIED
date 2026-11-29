@@ -23,12 +23,26 @@ export interface ExecutiveEventSummary {
   keyHighlights: string[];
 }
 
+export interface FormComplianceSummary {
+  apfDetected: boolean;
+  apfFormVersion: string;
+  requisitionFormDetected: boolean;
+  requisitionFormRequired: boolean;
+  requisitionType: "PAYMENT" | "PURCHASE" | "BOTH" | "NONE";
+  budgetRequested: boolean;
+  detectedBudgetTotal: number;
+  requiresDeptHeadBudgetReview: boolean;
+  detectedActivityNature: string;
+  conditionalFormsTriggered: string[];
+}
+
 export interface PreScreenResult {
   auditStatus: "COMPLETE" | "DEFECTIVE";
   verdictMessage: string;
   eventSummary: ExecutiveEventSummary;
   overallStatus: "PASSED" | "NEEDS_REVISION" | "FLAGGED";
   completenessScore: number;
+  formCompliance: FormComplianceSummary;
   missingFiles: string[];
   missingFields: string[];
   signatureCheck: SignatureCheckResult;
@@ -44,12 +58,12 @@ export const preScreenResponseSchema: Schema = {
       type: Type.STRING,
       enum: ["COMPLETE", "DEFECTIVE"],
       description:
-        "COMPLETE ONLY when all mandatory files are attached, all required signatures are visibly present, all required sections are filled, and zero inconsistencies exist between the form and attached files. Otherwise DEFECTIVE.",
+        "COMPLETE ONLY when the mandatory APC Activity Proposal Form (APF — SAO-TEMP1) is attached, all required pre-submission APF fields and signatures (Prepared by & Verified by) are present, any conditional forms triggered by APF statements (such as Requisition Form for budgets/purchases or Waivers for off-campus/MPH1) are present and complete, and zero inconsistencies exist. Otherwise DEFECTIVE.",
     },
     verdictMessage: {
       type: Type.STRING,
       description:
-        "Clear, concise 1-sentence readiness verdict for the Admin Coordinator (e.g., confirming everything is complete and signed, or summarizing the key defects found).",
+        "Clear, concise 1-sentence readiness verdict for the Admin Coordinator summarizing APF/RF compliance and whether Department Head budget review or Facilitator revisions are needed.",
     },
     eventSummary: {
       type: Type.OBJECT,
@@ -62,13 +76,13 @@ export const preScreenResponseSchema: Schema = {
         overview: {
           type: Type.STRING,
           description:
-            "Clear 2-3 sentence Jira-style executive summary synthesizing both the submitted proposal details and the contents of all attached documents so an Admin Coordinator understands the entire event at a glance.",
+            "Clear 2-3 sentence Jira-style executive summary synthesizing both the submitted proposal details and the contents of the APF (and Requisition Form / conditional attachments if present).",
         },
         keyHighlights: {
           type: Type.ARRAY,
           items: { type: Type.STRING },
           description:
-            "3 to 6 crisp, scannable bullet points extracted from the proposal and attached files covering event purpose, schedule, venue, target audience/logistics, and budget highlights.",
+            "3 to 6 crisp, scannable bullet points extracted from the APF and attached files covering Nature of Activity, objectives, program schedule, venue/audience, logistical needs, and budget/requisition highlights.",
         },
       },
       required: ["headline", "overview", "keyHighlights"],
@@ -77,44 +91,117 @@ export const preScreenResponseSchema: Schema = {
       type: Type.STRING,
       enum: ["PASSED", "NEEDS_REVISION", "FLAGGED"],
       description:
-        "PASSED if auditStatus is COMPLETE; NEEDS_REVISION for fixable gaps/missing signatures/mismatches; FLAGGED for severe anomalies, blank/unreadable endorsements, or unrelated documents.",
+        "PASSED if auditStatus is COMPLETE; NEEDS_REVISION for fixable missing APF/RF fields, missing pre-submission signatures, missing conditional forms, or metadata mismatches; FLAGGED for missing APF, completely unsigned/blank forms, or unrelated documents.",
     },
     completenessScore: {
       type: Type.INTEGER,
       description: "Overall compliance and completeness score from 0 to 100.",
     },
+    formCompliance: {
+      type: Type.OBJECT,
+      properties: {
+        apfDetected: {
+          type: Type.BOOLEAN,
+          description:
+            "True if the official Activity Proposal Form (APF / SAO-TEMP1) is visually present in the uploaded documents.",
+        },
+        apfFormVersion: {
+          type: Type.STRING,
+          description:
+            "Detected APF template identifier/version (e.g., 'SAO-TEMP1 V3.0, August 2024', 'APF (Version Unspecified)', or 'Not Detected').",
+        },
+        requisitionFormDetected: {
+          type: Type.BOOLEAN,
+          description:
+            "True if an official Requisition Form (RF — merged inside the APF PDF or uploaded separately) is visually present in the attachments.",
+        },
+        requisitionFormRequired: {
+          type: Type.BOOLEAN,
+          description:
+            "True ONLY if the APF BUDGET DETAILS lists costs > 0, APF statements mention payments/purchases/funding/reimbursements, or submitted proposal budget > 0. False for zero-budget events.",
+        },
+        requisitionType: {
+          type: Type.STRING,
+          enum: ["PAYMENT", "PURCHASE", "BOTH", "NONE"],
+          description:
+            "Checked transaction type on the Requisition Form ([ ] PAYMENT / [ ] PURCHASE), or 'NONE' if no RF is present or neither box is checked.",
+        },
+        budgetRequested: {
+          type: Type.BOOLEAN,
+          description:
+            "True if the APF BUDGET DETAILS, Requisition Form, or submitted metadata requests any funding/cost greater than 0 PHP. False for zero-budget / no-cost events.",
+        },
+        detectedBudgetTotal: {
+          type: Type.NUMBER,
+          description:
+            "Numeric PHP total extracted from the APF BUDGET DETAILS TOTAL or Requisition Form TOTAL (0 when no budget/cost is requested).",
+        },
+        requiresDeptHeadBudgetReview: {
+          type: Type.BOOLEAN,
+          description:
+            "True whenever budgetRequested is true OR requisitionFormDetected is true OR requisitionFormRequired is true OR detectedBudgetTotal > 0. False for zero-budget events with no Requisition Form.",
+        },
+        detectedActivityNature: {
+          type: Type.STRING,
+          description:
+            "Concise summary of the checked Nature of Activity location (In-campus / Off-campus) and category checkbox(es) from the APF (e.g., 'In-campus — Seminar/Webinar/Symposium/Forum').",
+        },
+        conditionalFormsTriggered: {
+          type: Type.ARRAY,
+          items: { type: Type.STRING },
+          description:
+            "List of conditional/as-needed supporting forms triggered by statements or selections in the APF (e.g., 'Requisition Form (RF) — Budget/Purchases Declared', 'Participant Liability Waivers — Off-campus / MPH1 Activity', 'Equipment/Facility Borrowing Form — Logistical Needs Requested', 'External Co-Organization / Guest Clearance'). Empty array [] if none are triggered.",
+        },
+      },
+      required: [
+        "apfDetected",
+        "apfFormVersion",
+        "requisitionFormDetected",
+        "requisitionFormRequired",
+        "requisitionType",
+        "budgetRequested",
+        "detectedBudgetTotal",
+        "requiresDeptHeadBudgetReview",
+        "detectedActivityNature",
+        "conditionalFormsTriggered",
+      ],
+    },
     missingFiles: {
       type: Type.ARRAY,
       items: { type: Type.STRING },
       description:
-        "List of missing mandatory documents (e.g., 'Signed Activity Proposal Form (APF)', 'Participant Liability Waivers (required for off-campus / MPH1 venue)'). Empty array if all required files are attached.",
+        "List of missing mandatory or APF-triggered conditional documents (e.g., 'Signed Activity Proposal Form (APF — SAO-TEMP1)', 'Requisition Form (RF) — required for declared budget/purchases', 'Participant Liability Waivers — required for off-campus / MPH1 venue'). Empty array [] if all required files are attached.",
     },
     missingFields: {
       type: Type.ARRAY,
       items: { type: Type.STRING },
       description:
-        "List of required document or proposal sections that are blank, incomplete, or omitted (e.g., 'Itemized Budget Breakdown', 'Program Flow / Schedule'). Empty array if complete.",
+        "List of required APF (SAO-TEMP1) or applicable Requisition Form (RF) sections/fields that are blank, incomplete, or still contain unreplaced template placeholders (e.g., 'APF Lead Organization Mobile No. / E-mail Add', 'APF Nature of Activity checkboxes', 'APF Comprehensive Program Design', 'RF Charge to (Department/Unit)', 'RF PAYMENT/PURCHASE checkbox'). Empty array [] if all required fields are properly filled.",
     },
     signatureCheck: {
       type: Type.OBJECT,
       properties: {
         signaturesDetected: {
           type: Type.BOOLEAN,
-          description: "Whether at least one handwritten/digital signature or official stamp is visually detected.",
+          description:
+            "Whether at least one required pre-submission handwritten/digital signature or official stamp is visually detected.",
         },
         detectedSignatories: {
           type: Type.ARRAY,
           items: { type: Type.STRING },
-          description: "List of visually detected signatories and their roles (e.g. 'Organization Adviser - Prof. Cruz').",
+          description:
+            "List of visually detected signatories and their roles/form slots (e.g., 'APF Prepared by — Officer In Charge (Juan Dela Cruz)', 'APF Verified by — Org Adviser (Prof. Santos)', 'RF Requested by — Requestor', 'RF Verified by — Org Adviser').",
         },
         missingSignatureLines: {
           type: Type.ARRAY,
           items: { type: Type.STRING },
-          description: "List of signature lines or endorsement blocks that appear blank, unsigned, or missing.",
+          description:
+            "List of REQUIRED pre-submission signature/date blocks that appear blank, unsigned, undated, or still show template placeholders: APF 'Prepared by' + Date, APF 'Verified by (Org Adviser)' + Date, and (ONLY when RF is present) RF 'Requested by' + Date and RF 'Verified by (Org Adviser)' + Date. NEVER include post-submission institutional slots (APF 'Endorsed by', RF 'Funding Assured by', RF 'Approved by').",
         },
         visualNotes: {
           type: Type.STRING,
-          description: "Concise visual notes on scan legibility, stamp clarity, cropping, or visual anomalies.",
+          description:
+            "Concise visual notes on scan legibility, checkbox markings, stamp/signature clarity, cropping, or visual anomalies.",
         },
       },
       required: [
@@ -131,26 +218,28 @@ export const preScreenResponseSchema: Schema = {
         properties: {
           requirement: {
             type: Type.STRING,
-            description: "Institutional requirement evaluated (e.g., Adviser Endorsement, Department Head Slot, Itemized Budget, Event Objectives, Participant Waivers).",
+            description:
+              "APC institutional requirement evaluated (e.g., 'APF (SAO-TEMP1) Activity Details & Contacts', 'APF Nature of Activity & Objectives', 'APF Comprehensive Program Design', 'APF Pre-Submission Signatures (Prepared & Verified)', 'Budget Details & Conditional Requisition Form (RF)', 'Conditional Logistical / Waiver / External Clearance Forms').",
           },
           met: {
             type: Type.BOOLEAN,
-            description: "Whether the requirement is satisfied based on the document.",
+            description:
+              "Whether the requirement is satisfied (or not applicable when a conditional form is not triggered by the APF).",
           },
           evidence: {
             type: Type.STRING,
-            description: "Brief factual evidence cited from the document.",
+            description: "Brief factual evidence cited from the APF/RF document(s).",
           },
         },
         required: ["requirement", "met", "evidence"],
       },
-      description: "Evaluation of institutional clearance checklist items.",
+      description: "Evaluation of APC APF (SAO-TEMP1) and conditional form checklist items.",
     },
     inconsistencies: {
       type: Type.ARRAY,
       items: { type: Type.STRING },
       description:
-        "List of discrepancies between submitted proposal form metadata (title, date, time, venue, organizer, budget, attendee count) and the attached PDF/image contents. Empty array if completely consistent.",
+        "List of discrepancies between submitted proposal form metadata (title, eventDate, startTime/endTime, venue, organization, budget, expectedAttendees) and the APF/RF contents, OR arithmetic/total mismatches between APF BUDGET DETAILS and Requisition Form TOTAL. Empty array [] if completely consistent.",
     },
     reviewerSummary: {
       type: Type.STRING,
@@ -163,6 +252,7 @@ export const preScreenResponseSchema: Schema = {
     "eventSummary",
     "overallStatus",
     "completenessScore",
+    "formCompliance",
     "missingFiles",
     "missingFields",
     "signatureCheck",

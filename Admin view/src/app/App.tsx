@@ -40,6 +40,7 @@ import {
   X,
   Wallet,
   ArrowRight,
+  FileText,
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import {
@@ -203,10 +204,10 @@ function normalizeDeptHeadStatus(value?: string | null): DeptHeadClearanceStatus
 }
 
 const BUDGET_AUDIT_KEYWORD_RE =
-  /\b(budget|financ(?:e|ial)|expense|disbursement|funding|liquidation|treasurer|audit|cash\s+advance|cost\s+breakdown|department\s+head)\b/i;
+  /\b(budget|financ(?:e|ial)|expense|disbursement|funding|liquidation|treasurer|audit|cash\s+advance|cost\s+breakdown|requisition(?:\s+form)?|department\s+head)\b/i;
 
 const BUDGET_SUMMARY_FLAG_RE =
-  /\b(budget\s+(?:audit|review|approval|clearance|breakdown|proposal|allocation)|financial\s+(?:audit|review|clearance|approval)|requires?\s+department\s+head)\b/i;
+  /\b(budget\s+(?:audit|review|approval|clearance|breakdown|proposal|allocation)|financial\s+(?:audit|review|clearance|approval)|requisition\s+form|requires?\s+department\s+head)\b/i;
 
 function extractBudgetAuditFlags(
   preScreen?: PreScreenResult | null,
@@ -221,6 +222,35 @@ function extractBudgetAuditFlags(
   };
 
   if (preScreen) {
+    const fc = preScreen.formCompliance;
+    const confirmedNoBudget = Boolean(
+      fc &&
+        !fc.budgetRequested &&
+        !fc.requisitionFormDetected &&
+        !fc.requisitionFormRequired &&
+        !fc.requiresDeptHeadBudgetReview &&
+        (fc.detectedBudgetTotal ?? 0) <= 0
+    );
+
+    if (fc) {
+      if (fc.requisitionFormDetected) {
+        const typeSuffix =
+          fc.requisitionType && fc.requisitionType !== "NONE"
+            ? ` (${fc.requisitionType})`
+            : "";
+        pushUnique(`Requisition Form (RF)${typeSuffix} attached — requires Department Head clearance`);
+      } else if (fc.requisitionFormRequired) {
+        pushUnique("Requisition Form (RF) required for declared APF budget/purchases");
+      }
+      if (fc.budgetRequested && (fc.detectedBudgetTotal ?? 0) > 0) {
+        pushUnique(
+          `APF/RF budget total of ${formatCurrencyPhp(fc.detectedBudgetTotal)} requires Department Head review`
+        );
+      } else if (fc.requiresDeptHeadBudgetReview && flags.length === 0) {
+        pushUnique("AI Pre-Screen detected budget/requisition items requiring Department Head review");
+      }
+    }
+
     for (const file of preScreen.missingFiles || []) {
       if (BUDGET_AUDIT_KEYWORD_RE.test(file)) {
         pushUnique(`AI missing file flag: ${file}`);
@@ -241,18 +271,22 @@ function extractBudgetAuditFlags(
         pushUnique(`AI missing signature line: ${line}`);
       }
     }
-    for (const item of preScreen.checklistEvaluation || []) {
-      const combined = `${item.requirement} ${item.evidence}`;
-      if (
-        BUDGET_AUDIT_KEYWORD_RE.test(combined) &&
-        (!item.met || BUDGET_SUMMARY_FLAG_RE.test(combined))
-      ) {
-        pushUnique(`AI checklist audit: ${item.requirement}`);
+
+    // Only scan narrative/checklist keywords when formCompliance did not explicitly confirm a ₱0 no-RF event
+    if (!confirmedNoBudget) {
+      for (const item of preScreen.checklistEvaluation || []) {
+        const combined = `${item.requirement} ${item.evidence}`;
+        if (
+          BUDGET_AUDIT_KEYWORD_RE.test(combined) &&
+          (!item.met || BUDGET_SUMMARY_FLAG_RE.test(combined))
+        ) {
+          pushUnique(`AI checklist audit: ${item.requirement}`);
+        }
       }
-    }
-    const narrative = `${preScreen.verdictMessage || ""} ${preScreen.reviewerSummary || ""}`;
-    if (flags.length === 0 && BUDGET_SUMMARY_FLAG_RE.test(narrative)) {
-      pushUnique("AI Pre-Screen flagged budget/financial review requirement");
+      const narrative = `${preScreen.verdictMessage || ""} ${preScreen.reviewerSummary || ""}`;
+      if (flags.length === 0 && BUDGET_SUMMARY_FLAG_RE.test(narrative)) {
+        pushUnique("AI Pre-Screen flagged budget/financial review requirement");
+      }
     }
   }
 
@@ -275,8 +309,24 @@ export function getFinanceClearanceDetails(
   const decoded = decodeProposalDescription(ev.description);
   const carried: CarriedDeptHeadClearance | null = decoded.deptHeadClearance;
 
+  const effectivePreScreen = preScreenOverride ?? ev.ai_prescreen_result ?? decoded.preScreen ?? null;
+  const effectiveTriage = triageOverride ?? ev.ai_triage_result ?? null;
+  const aiDetectedBudget =
+    effectivePreScreen?.formCompliance?.detectedBudgetTotal &&
+    effectivePreScreen.formCompliance.detectedBudgetTotal > 0
+      ? Number(effectivePreScreen.formCompliance.detectedBudgetTotal)
+      : null;
+
   const rawBudget =
-    ev.estimated_budget !== undefined && ev.estimated_budget !== null
+    ev.estimated_budget !== undefined && ev.estimated_budget !== null && Number(ev.estimated_budget) > 0
+      ? Number(ev.estimated_budget)
+      : carried?.estimatedBudget !== undefined &&
+        carried?.estimatedBudget !== null &&
+        Number(carried.estimatedBudget) > 0
+      ? Number(carried.estimatedBudget)
+      : aiDetectedBudget !== null
+      ? aiDetectedBudget
+      : ev.estimated_budget !== undefined && ev.estimated_budget !== null
       ? Number(ev.estimated_budget)
       : carried?.estimatedBudget !== undefined && carried?.estimatedBudget !== null
       ? Number(carried.estimatedBudget)
@@ -289,23 +339,27 @@ export function getFinanceClearanceDetails(
   const deptHeadApprovedAt = (ev.dept_head_approved_at ?? carried?.approvedAt ?? null) || null;
   const deptHeadReviewedBy = carried?.reviewedBy ?? null;
 
-  const effectivePreScreen = preScreenOverride ?? ev.ai_prescreen_result ?? decoded.preScreen ?? null;
-  const effectiveTriage = triageOverride ?? ev.ai_triage_result ?? null;
   const aiBudgetFlags = extractBudgetAuditFlags(effectivePreScreen, effectiveTriage);
 
   const hasPositiveBudget = (estimatedBudget ?? 0) > 0;
   const explicitlyRequired =
-    ev.requires_dept_head_review === true || carried?.requiresDeptHeadReview === true;
+    ev.requires_dept_head_review === true ||
+    carried?.requiresDeptHeadReview === true ||
+    effectivePreScreen?.formCompliance?.requiresDeptHeadBudgetReview === true ||
+    effectivePreScreen?.formCompliance?.requisitionFormDetected === true ||
+    effectivePreScreen?.formCompliance?.requisitionFormRequired === true;
 
   const triggerReasons: string[] = [];
   if (hasPositiveBudget && estimatedBudget !== null) {
     triggerReasons.push(`Proposed budget of ${formatCurrencyPhp(estimatedBudget)} requires financial audit`);
   }
-  if (explicitlyRequired) {
-    triggerReasons.push("Flagged for mandatory Department Head budget clearance");
+  if (explicitlyRequired && !hasPositiveBudget) {
+    triggerReasons.push("Flagged for mandatory Department Head budget / Requisition Form clearance");
   }
   for (const flag of aiBudgetFlags.slice(0, 3)) {
-    triggerReasons.push(flag);
+    if (!triggerReasons.includes(flag)) {
+      triggerReasons.push(flag);
+    }
   }
 
   const requiresDeptHeadReview =
@@ -1649,9 +1703,8 @@ export function CoordinatorInterface({
   const selectedFinanceDetails = selectedEvent
     ? getFinanceClearanceDetails(selectedEvent, selectedPreScreen, selectedTriage)
     : null;
-  const selectedFinanceState: FinanceClearanceState = selectedEvent
-    ? getFinanceClearanceState(selectedEvent)
-    : "NOT_REQUIRED";
+  const selectedFinanceState: FinanceClearanceState =
+    selectedFinanceDetails?.state ?? "NOT_REQUIRED";
   const isSelectedBlockedByDeptHead = selectedFinanceState === "AWAITING_DEPT_HEAD";
   const selectedRemoteDocs = selectedEvent
     ? remoteDocsByEvent[selectedEvent.event_id] || []
@@ -1755,6 +1808,35 @@ export function CoordinatorInterface({
   ) => {
     const decoded = decodeProposalDescription(ev.description);
     const status = deriveAuditStatus(result);
+    const fc = result.formCompliance;
+    const aiNeedsDeptHead = Boolean(
+      fc &&
+        (fc.requiresDeptHeadBudgetReview ||
+          fc.requisitionFormDetected ||
+          fc.requisitionFormRequired ||
+          (fc.detectedBudgetTotal ?? 0) > 0)
+    );
+    const existingDeptStatus = normalizeDeptHeadStatus(
+      ev.dept_head_status ?? decoded.deptHeadClearance?.status ?? null
+    );
+    const resolvedBudget =
+      (ev.estimated_budget && Number(ev.estimated_budget) > 0 ? Number(ev.estimated_budget) : null) ??
+      (decoded.deptHeadClearance?.estimatedBudget && Number(decoded.deptHeadClearance.estimatedBudget) > 0
+        ? Number(decoded.deptHeadClearance.estimatedBudget)
+        : null) ??
+      (fc?.detectedBudgetTotal && fc.detectedBudgetTotal > 0 ? fc.detectedBudgetTotal : null);
+
+    const nextDeptHeadClearance: CarriedDeptHeadClearance | null = aiNeedsDeptHead
+      ? {
+          requiresDeptHeadReview: true,
+          status: existingDeptStatus ?? "pending",
+          feedback: decoded.deptHeadClearance?.feedback ?? ev.dept_head_feedback ?? null,
+          approvedAt: decoded.deptHeadClearance?.approvedAt ?? ev.dept_head_approved_at ?? null,
+          reviewedBy: decoded.deptHeadClearance?.reviewedBy ?? null,
+          estimatedBudget: resolvedBudget,
+        }
+      : decoded.deptHeadClearance;
+
     const updatedDescription = encodeProposalDescriptionWithAttachments(decoded.cleanDescription, {
       files: decoded.files,
       preScreen: result,
@@ -1762,7 +1844,7 @@ export function CoordinatorInterface({
       aiUpdatedAt: new Date().toISOString(),
       publishedSurvey: decoded.publishedSurvey,
       emailDispatch: decoded.emailDispatch,
-      deptHeadClearance: decoded.deptHeadClearance,
+      deptHeadClearance: nextDeptHeadClearance,
     });
 
     const { error: extErr } = await supabase
@@ -1771,6 +1853,13 @@ export function CoordinatorInterface({
         description: updatedDescription,
         ai_audit_status: status,
         ai_prescreen_result: result,
+        ...(aiNeedsDeptHead
+          ? {
+              requires_dept_head_review: true,
+              ...(existingDeptStatus === null ? { dept_head_status: "pending" } : {}),
+              ...(resolvedBudget !== null && !ev.estimated_budget ? { estimated_budget: resolvedBudget } : {}),
+            }
+          : {}),
         updated_at: new Date().toISOString(),
       })
       .eq("event_id", ev.event_id);
@@ -1793,6 +1882,15 @@ export function CoordinatorInterface({
               description: updatedDescription,
               ai_audit_status: status,
               ai_prescreen_result: result,
+              ...(aiNeedsDeptHead
+                ? {
+                    requires_dept_head_review: true,
+                    ...(existingDeptStatus === null ? { dept_head_status: "pending" } : {}),
+                    ...(resolvedBudget !== null && !item.estimated_budget
+                      ? { estimated_budget: resolvedBudget }
+                      : {}),
+                  }
+                : {}),
             }
           : item
       )
@@ -4221,6 +4319,109 @@ export function CoordinatorInterface({
                                   <AlertTriangle className="size-3.5" />
                                   Pre-fill Revision Notes & Request Revisions
                                 </button>
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        {/* 2b. APC APF (SAO-TEMP1) & Conditional Forms Compliance */}
+                        {selectedPreScreen.formCompliance && (
+                          <div className="p-3.5 rounded-none bg-[#F7F8FA] border border-[#DDE2EA] space-y-2.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-[11px] font-bold text-[#18212F] flex items-center gap-1.5">
+                                <FileText className="size-3.5 text-[#24408E]" /> APC Form Compliance (APF & Conditional Forms)
+                              </span>
+                              {selectedPreScreen.formCompliance.detectedActivityNature &&
+                                selectedPreScreen.formCompliance.detectedActivityNature !== "Unspecified" && (
+                                  <span className="px-2 py-0.5 rounded-none bg-[#EAEFFA] border border-[#C5D3F3] text-[#24408E] text-[10px] font-semibold">
+                                    {selectedPreScreen.formCompliance.detectedActivityNature}
+                                  </span>
+                                )}
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                              <div className="p-2.5 rounded-none bg-white border border-[#DDE2EA]">
+                                <p className="text-[10px] uppercase tracking-wider text-[#5B6678] font-semibold">
+                                  APF (Strictly Required)
+                                </p>
+                                <p
+                                  className={`text-[11px] font-bold mt-0.5 ${
+                                    selectedPreScreen.formCompliance.apfDetected
+                                      ? "text-[#1F7A4D]"
+                                      : "text-[#B3261E]"
+                                  }`}
+                                >
+                                  {selectedPreScreen.formCompliance.apfDetected
+                                    ? `✓ ${selectedPreScreen.formCompliance.apfFormVersion || "SAO-TEMP1 Detected"}`
+                                    : "✗ APF Not Detected"}
+                                </p>
+                              </div>
+
+                              <div className="p-2.5 rounded-none bg-white border border-[#DDE2EA]">
+                                <p className="text-[10px] uppercase tracking-wider text-[#5B6678] font-semibold">
+                                  Requisition Form (RF)
+                                </p>
+                                <p
+                                  className={`text-[11px] font-bold mt-0.5 ${
+                                    selectedPreScreen.formCompliance.requisitionFormDetected
+                                      ? "text-[#24408E]"
+                                      : selectedPreScreen.formCompliance.requisitionFormRequired
+                                      ? "text-[#B3261E]"
+                                      : "text-[#1F7A4D]"
+                                  }`}
+                                >
+                                  {selectedPreScreen.formCompliance.requisitionFormDetected
+                                    ? `✓ Attached${
+                                        selectedPreScreen.formCompliance.requisitionType &&
+                                        selectedPreScreen.formCompliance.requisitionType !== "NONE"
+                                          ? ` (${selectedPreScreen.formCompliance.requisitionType})`
+                                          : ""
+                                      }`
+                                    : selectedPreScreen.formCompliance.requisitionFormRequired
+                                    ? "✗ Required — Missing"
+                                    : "Not Required (₱0)"}
+                                </p>
+                              </div>
+
+                              <div className="p-2.5 rounded-none bg-white border border-[#DDE2EA]">
+                                <p className="text-[10px] uppercase tracking-wider text-[#5B6678] font-semibold">
+                                  Budget / Dept Head Gate
+                                </p>
+                                <p
+                                  className={`text-[11px] font-bold mt-0.5 ${
+                                    selectedPreScreen.formCompliance.requiresDeptHeadBudgetReview
+                                      ? "text-[#8A5A00]"
+                                      : "text-[#1F7A4D]"
+                                  }`}
+                                >
+                                  {selectedPreScreen.formCompliance.requiresDeptHeadBudgetReview
+                                    ? `${
+                                        selectedPreScreen.formCompliance.detectedBudgetTotal > 0
+                                          ? formatCurrencyPhp(
+                                              selectedPreScreen.formCompliance.detectedBudgetTotal
+                                            )
+                                          : "RF Attached"
+                                      } · Dept Head Review`
+                                    : "₱0.00 · Standard Flow"}
+                                </p>
+                              </div>
+                            </div>
+
+                            {selectedPreScreen.formCompliance.conditionalFormsTriggered.length > 0 && (
+                              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                                <span className="text-[10px] font-semibold text-[#5B6678]">
+                                  Triggered Conditional Forms:
+                                </span>
+                                {selectedPreScreen.formCompliance.conditionalFormsTriggered.map(
+                                  (formLabel, idx) => (
+                                    <span
+                                      key={idx}
+                                      className="px-2 py-0.5 rounded-none bg-[#FFF4DC] border border-[#E5C98B] text-[#8A5A00] text-[10px] font-medium"
+                                    >
+                                      {formLabel}
+                                    </span>
+                                  )
+                                )}
                               </div>
                             )}
                           </div>

@@ -6,6 +6,7 @@ import {
   type BatchTriageItem,
   batchTriageResponseSchema,
   emailDigestResponseSchema,
+  type FormComplianceSummary,
   type FormattedEventEmailDigest,
   type GeneratedSurveyResult,
   type PreScreenResult,
@@ -215,7 +216,32 @@ function computeDaysUntilEvent(eventDate?: string, explicitDays?: number): numbe
 
 // ============================================================================
 // 1. Multimodal Document & Visual Signature Pre-Screening
+//    Aligned with official APC Activity Proposal Form (SAO-TEMP1, V3.0, Aug 2024)
+//    & conditional Requisition Form (RF) / supporting clearance forms.
 // ============================================================================
+
+function parseNumericBudget(value: unknown): number {
+  if (typeof value === "number") {
+    return Number.isFinite(value) && value > 0 ? value : 0;
+  }
+  if (typeof value === "string") {
+    const cleaned = value.replace(/[₱,\s]|php/gi, "").trim();
+    if (!cleaned) return 0;
+    const parsed = Number(cleaned);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+  }
+  return 0;
+}
+
+const POST_SUBMISSION_ONLY_SIG_RE =
+  /\b(endorsed\s+by|funding\s+assured\s+by|approved\s+by|sao\s+endorsement|finance\s+assurance)\b/i;
+
+const PRE_SUBMISSION_SIG_RE =
+  /\b(prepared\s+by|verified\s+by|requested\s+by|officer\s+in\s+charge|org(?:anization)?\s+adviser|adviser|requestor)\b/i;
+
+function isPostSubmissionOnlySignatureLine(line: string): boolean {
+  return POST_SUBMISSION_ONLY_SIG_RE.test(line) && !PRE_SUBMISSION_SIG_RE.test(line);
+}
 
 export async function preScreenDocuments(
   documents: DocumentInput[],
@@ -235,6 +261,8 @@ export async function preScreenDocuments(
     };
   });
 
+  const submittedBudgetNum = parseNumericBudget(metadata.budget);
+
   const metadataSummary = JSON.stringify(
     {
       title: metadata.title || null,
@@ -253,36 +281,96 @@ export async function preScreenDocuments(
     2
   );
 
-  const promptText = `You are CampusSync's Multimodal Academic Event Clearance Auditor & Executive Summarizer for Admin Coordinators.
-Inspect ALL attached event proposal document(s) (Activity Proposal Form / APF, endorsement sheets, budget tables, participant waivers, and supporting files) visually and textually, and cross-check every detail against the submitted proposal form metadata.
+  const promptText = `You are CampusSync's Multimodal Academic Event Clearance Auditor & Executive Summarizer for Asia Pacific College (APC) Student Activities Office (SAO) Admin Coordinators and Department Heads.
+Visually and textually inspect ALL attached proposal PDF(s)/image(s) against the official APC Activity Proposal Form (APF — SAO-TEMP1, V3.0, August 2024) and conditional supporting forms (Requisition Form / RF, Waivers, Borrowing Forms, External Clearance), and cross-check them against the submitted form metadata.
 
 Submitted Proposal Form Metadata:
 ${metadataSummary}
 
-Evaluation Instructions:
-1. Jira-Style Executive Event Summary (eventSummary):
-   - headline: A crisp 1-line title summarizing the event and organizing group.
-   - overview: A clear, scannable 2-3 sentence summary synthesizing both the form and attached PDFs/images so the Admin Coordinator understands the event immediately without reading every page first.
-   - keyHighlights: 3 to 6 concise bullet points covering: (a) Event purpose/objectives, (b) Date & schedule, (c) Venue & format, (d) Target audience / expected attendees / external guests, and (e) Budget or key logistics extracted from the attached files.
-2. Visual Signature & Stamp Inspection (signatureCheck):
-   - Visually inspect every signature line and endorsement block in all attached PDFs/images.
-   - Distinguish actual handwritten/digital signatures or official stamps from blank lines or typed names with no signature mark.
-   - Populate detectedSignatories, missingSignatureLines, signaturesDetected, and visualNotes.
-3. Completeness Check (missingFiles, missingFields, checklistEvaluation):
-   - missingFiles: List any mandatory files missing from the submission (e.g., Signed APF Form; Participant Waivers when the venue is off-campus, external, or MPH1/Multipurpose Hall 1). Empty array [] if all required files are present.
-   - missingFields: List any blank or omitted required sections inside the forms/proposal (e.g., itemized budget, program flow, adviser name, event schedule). Empty array [] if all sections are filled.
-   - checklistEvaluation: Evaluate at minimum: (a) Signed APF & Adviser Endorsement, (b) Department Head / Dean Endorsement Slot, (c) Itemized Budget / Financial Plan, (d) Event Objectives & Program Flow, and (e) Participant Liability Waivers (mark met with clear explanation if not required for low-risk on-campus rooms).
-4. Consistency Check (inconsistencies):
-   - Cross-check the attached PDFs/images against the submitted form metadata (title, eventDate, startTime/endTime, venue, organization, budget, expectedAttendees).
-   - List every real discrepancy clearly in inconsistencies. Empty array [] if completely aligned.
-5. Strict Readiness Verdict (auditStatus, verdictMessage, overallStatus, completenessScore):
-   - auditStatus:
-     - "COMPLETE" ONLY when all mandatory files are attached, required signatures are visually detected with no missing signature lines, no required fields are missing, and zero inconsistencies exist.
-     - "DEFECTIVE" if ANY mandatory file is missing, ANY signature is missing/blank, ANY required section is incomplete, or ANY inconsistency exists.
-   - verdictMessage: A crisp 1-sentence verdict for the Admin Coordinator.
-   - overallStatus: "PASSED" if COMPLETE; "NEEDS_REVISION" for fixable gaps/missing signatures/mismatches; "FLAGGED" for blank/unreadable critical endorsements or unrelated documents.
-   - completenessScore: integer 0-100.
-   - reviewerSummary: Concise 2-3 sentence governance summary matching the overview.`;
+=======================================================================
+OFFICIAL APC FORM AUDIT SPECIFICATION (STRICT APF + CONDITIONAL FORMS)
+=======================================================================
+
+A. ACTIVITY PROPOSAL FORM (APF — SAO-TEMP1, V3.0, August 2024) — STRICTLY REQUIRED:
+Every submission MUST contain a filled & signed APF (standalone or merged with an RF).
+1. ACTIVITY DETAILS (Strictly Required Variables):
+   - Activity Title (must be filled and match submitted title)
+   - Target Date/s & Time of Activity (must be filled and match submitted eventDate / startTime / endTime)
+   - Date Submitted (must be filled)
+   - Venue/Platform (must be filled and match submitted venue)
+   - Name of Lead Organization (must be filled and match submitted organization)
+   - Lead Organization Contact Details: BOTH Mobile No. AND E-mail Add are REQUIRED
+   - Nature of Activity:
+     * Location checkbox: at least ONE of [In-campus] or [Off-campus] MUST be checked
+     * Activity category checkbox: at least ONE of the 11 official APC categories MUST be checked:
+       (Workshop/Technical Training; Seminar/Webinar/Symposium/Forum; Leadership Training/Team Building;
+       Academic Competitions/Enrichment; Culture and Arts; Games and Sports; Religious/Spiritual/Multi-Faith Services;
+       Community Extension Involvements; Social Events/Parties/Celebrations;
+       Marketing/Advertising/Social Media Engagement; Industry Linkages)
+   - Activity Description (must be filled and consistent with proposal description)
+   - Objectives (must contain real objectives, not blank "-" placeholders)
+   - Primary Audience/Beneficiaries (must be filled)
+   - Projected Number of Primary Participants/Beneficiaries (must be filled and match expectedAttendees if provided)
+   * Optional / Conditional in ACTIVITY DETAILS — DO NOT flag as missing if blank or "Not Applicable":
+     - Event Number (office/org optional reference)
+     - Co-Organization (Internal / External checkboxes, Name of Co-Organization/s, Co-Org Mobile No. & E-mail Add): ONLY required if a Co-Organization is checked or declared in the APF!
+     - Secondary Audience/Beneficiaries & Projected Number of Secondary Participants/Beneficiaries (template defaults to "Not Applicable")
+2. COMPREHENSIVE PROGRAM DESIGN (Strictly Required):
+   - Table columns: Time | Duration | Activity | Person-in-Charge.
+   - Must contain populated schedule rows aligned with the Target Date/s & Time of Activity.
+3. BUDGET DETAILS (Conditional — Required ONLY when event involves costs/funding):
+   - Table columns: Item/s | Cost/s | Date Needed | TOTAL.
+   - ZERO-BUDGET EVENTS: If BUDGET DETAILS is blank / "N/A" / "None" / ₱0 AND submitted budget metadata is empty/0 AND no APF statements request funding, purchases, payments, catering, prizes, honoraria, printing, or reimbursements -> DO NOT flag BUDGET DETAILS or a missing Requisition Form as a defect! Set budgetRequested=false, detectedBudgetTotal=0, requisitionFormRequired=false, requiresDeptHeadBudgetReview=false (unless an RF was explicitly attached).
+   - BUDGETED EVENTS: If ANY item/cost > ₱0 exists in BUDGET DETAILS, OR submitted budget > 0, OR APF statements mention payments/purchases/funding/reimbursements -> require Item/s, Cost/s, Date Needed, accurate arithmetic TOTAL, set budgetRequested=true, set detectedBudgetTotal to the numeric PHP total, set requisitionFormRequired=true, and set requiresDeptHeadBudgetReview=true.
+4. LOGISTICAL NEEDS (Conditional — Only if APF requests equipment/facilities/support):
+   - Table columns: Items/Services/Support | Date Needed | Venue.
+   - If blank / "N/A" / "None" and no equipment/AV/facility borrowing is mentioned -> NOT a defect.
+   - If equipment, AV/IT gear, furniture, or special facility support is stated -> verify Items/Services/Support, Date Needed, and Venue are filled and aligned with event date/venue, and record "Equipment / Facility Borrowing Form" in conditionalFormsTriggered.
+5. APPROVAL DETAILS (APF Signatures — Pre-Submission vs Post-Submission):
+   - REQUIRED BEFORE SUBMISSION (flag in missingSignatureLines if unsigned, undated, or still showing template placeholders like "Officer In Charge", "Organization Name", "Org Adviser", "(Org) Adviser"):
+     * Prepared by (Officer In Charge / Organization Name) + visual signature + Date
+     * Verified by (Org Adviser) + visual signature + Date
+   - POST-SUBMISSION SLOT (NEVER flag if blank!):
+     * Endorsed by + Date -> Signed later by Admin Coordinator / SAO / Department Head during review. Leaving Endorsed by blank is NORMAL and NOT a defect!
+
+B. REQUISITION FORM (RF) — CONDITIONAL (Audit ONLY if needed by APF budget/statements OR attached by Facilitator):
+- When is RF required? ONLY if budgetRequested=true (APF BUDGET DETAILS > ₱0, APF statements request payment/purchase/funding, or submitted budget > 0).
+- If RF IS required but NOT present (neither merged in the same PDF nor uploaded separately): add "Requisition Form (RF) — required for declared budget/purchase/payment expenses" to missingFiles, set requisitionFormDetected=false, requisitionFormRequired=true, requiresDeptHeadBudgetReview=true, and mark auditStatus="DEFECTIVE".
+- If RF IS present (whether merged with APF or uploaded separately by Facilitator), set requisitionFormDetected=true and requiresDeptHeadBudgetReview=true (Department Head MUST review any event with a budget or Requisition Form!), and audit ALL required pre-submission RF variables:
+  1. Header timing fields: Date Filed (REQUIRED) and Date Needed (REQUIRED). Control No. is office-assigned — DO NOT flag if blank!
+  2. Type checkboxes: At least ONE of [ ] PAYMENT or [ ] PURCHASE MUST be checked (populate requisitionType as "PAYMENT", "PURCHASE", or "BOTH").
+  3. Line Items table: QTY | Particulars / Purpose | Unit Cost | Total Cost | TOTAL. Verify math (QTY * Unit Cost = Total Cost, sum = TOTAL). Cross-check RF TOTAL against APF BUDGET DETAILS TOTAL and submitted budget metadata; flag discrepancies in inconsistencies!
+  4. Charge to (Department/Unit): REQUIRED! (NOTED BY, Remarks, and "For Purchase, related PO number" are optional/post-approval — DO NOT flag if blank!)
+  5. RF Signatures — Pre-Submission vs Post-Submission:
+     * REQUIRED BEFORE SUBMISSION (flag in missingSignatureLines if unsigned, undated, or still showing placeholders like "<Org Member's Name/Requestor>", "Member's Position", "<Org Adviser's Name>", "[Organization] Adviser"):
+       - Requested by (Requestor Name & Position) + visual signature + Date
+       - Verified by (Org Adviser) + visual signature + Date
+     * POST-SUBMISSION SLOTS (NEVER flag if blank!):
+       - Funding Assured by + Date (Finance / Dept Head review slot)
+       - Approved by + Date (Approving authority slot)
+
+C. OTHER CONDITIONAL SUPPORTING FORMS (ONLY when triggered by APF statements/selections):
+- Participant Liability Waivers: Required ONLY if APF checks [Off-campus] under Nature of Activity OR venue/description specifies off-campus site, MPH1 / Multipurpose Hall 1, or high-risk physical/sports event. For standard In-campus classroom/auditorium/online activities, do NOT require waivers.
+- External Co-Organization / External Guest Clearance: Required ONLY if APF checks [External] under Co-Organization (requiring Co-Org Name + Mobile No. + E-mail Add) or declares external VIP/speakers (hasExternalGuests=true).
+- Equipment / Facility Borrowing Form: Noted in conditionalFormsTriggered ONLY if APF LOGISTICAL NEEDS requests campus AV/IT/facility borrowing.
+
+=======================================================================
+OUTPUT REQUIREMENTS
+=======================================================================
+1. eventSummary (Jira-style): crisp headline, 2-3 sentence overview, 3-6 scannable keyHighlights (covering Nature of Activity, objectives, schedule, venue/audience, logistics, and budget/RF status).
+2. formCompliance: accurately populate apfDetected, apfFormVersion, requisitionFormDetected, requisitionFormRequired, requisitionType, budgetRequested, detectedBudgetTotal (number, 0 if no budget), requiresDeptHeadBudgetReview, detectedActivityNature, and conditionalFormsTriggered.
+3. signatureCheck: visually distinguish real handwritten/digital signatures or stamps from blank lines or unreplaced template placeholders. ONLY list missing REQUIRED pre-submission signatures/dates in missingSignatureLines. NEVER list Endorsed by, Funding Assured by, or Approved by as missing.
+4. checklistEvaluation: evaluate these 6 concise APC checklist rows:
+   (1) APF (SAO-TEMP1) Activity Details & Lead Org Contacts
+   (2) APF Nature of Activity, Description & Objectives
+   (3) APF Comprehensive Program Design (Schedule & PIC)
+   (4) APF Pre-Submission Signatures (Prepared by & Verified by Adviser)
+   (5) Budget Details & Conditional Requisition Form (RF) — for ₱0 zero-budget events with no RF, mark met=true with neutral wording: "No funding requested (₱0); Requisition Form not applicable." For budgeted events or when RF is attached, cite exact totals and explicitly note "Requires Department Head financial review."
+   (6) Conditional Supporting Forms (Waivers / Logistics / External Co-Org) — mark met=true with "Not triggered by APF" if none apply.
+5. inconsistencies: list discrepancies between submitted web form metadata and APF/RF values (title, date, time, venue, organization, expectedAttendees, budget) and any APF-vs-RF budget math mismatches. Empty array [] if aligned.
+6. auditStatus & overallStatus:
+   - auditStatus = "COMPLETE" and overallStatus = "PASSED" ONLY when apfDetected=true, missingFiles=[], missingFields=[], inconsistencies=[], missingSignatureLines=[], signaturesDetected=true, and every checklistEvaluation item has met=true. (Note: a complete budgeted APF+RF still gets auditStatus="COMPLETE" and requiresDeptHeadBudgetReview=true so Department Head can endorse the budget!)
+   - Otherwise auditStatus = "DEFECTIVE" (overallStatus = "NEEDS_REVISION" for fixable gaps, or "FLAGGED" for missing APF, completely unsigned forms, or unrelated uploads).`;
 
   const { response, modelUsed } = await generateContentWithModelFallback({
     contents: [
@@ -299,44 +387,141 @@ Evaluation Instructions:
 
   const parsed = parseJsonResponse<PreScreenResult>(response.text, "proposal multimodal audit");
 
+  // Defensively filter out post-submission-only institutional endorsement slots
+  // (Endorsed by, Funding Assured by, Approved by) so newly submitted student forms
+  // are never falsely penalized for reviewer-only signature blocks.
+  const rawMissingSigLines = parsed.signatureCheck?.missingSignatureLines || [];
+  const filteredMissingSigLines = rawMissingSigLines.filter(
+    (line) => !isPostSubmissionOnlySignatureLine(line)
+  );
+
   const signatureCheck = {
     signaturesDetected: Boolean(parsed.signatureCheck?.signaturesDetected),
     detectedSignatories: parsed.signatureCheck?.detectedSignatories || [],
-    missingSignatureLines: parsed.signatureCheck?.missingSignatureLines || [],
+    missingSignatureLines: filteredMissingSigLines,
     visualNotes: parsed.signatureCheck?.visualNotes || "",
   };
-  const missingFiles = parsed.missingFiles || [];
-  const missingFields = parsed.missingFields || [];
+
+  // Normalize formCompliance deterministically
+  const rawFc = parsed.formCompliance;
+  const apfDetected = rawFc?.apfDetected !== undefined ? Boolean(rawFc.apfDetected) : true;
+  const requisitionFormDetected = Boolean(rawFc?.requisitionFormDetected);
+  const detectedBudgetTotalRaw = Number(rawFc?.detectedBudgetTotal ?? 0);
+  const detectedBudgetTotal =
+    Number.isFinite(detectedBudgetTotalRaw) && detectedBudgetTotalRaw > 0
+      ? Math.round(detectedBudgetTotalRaw * 100) / 100
+      : 0;
+  const budgetRequested =
+    Boolean(rawFc?.budgetRequested) || detectedBudgetTotal > 0 || submittedBudgetNum > 0;
+  const requisitionFormRequired =
+    Boolean(rawFc?.requisitionFormRequired) || budgetRequested;
+  const requiresDeptHeadBudgetReview =
+    Boolean(rawFc?.requiresDeptHeadBudgetReview) ||
+    budgetRequested ||
+    requisitionFormDetected ||
+    requisitionFormRequired ||
+    detectedBudgetTotal > 0;
+
+  const validReqTypes = new Set(["PAYMENT", "PURCHASE", "BOTH", "NONE"]);
+  const requisitionType = (
+    requisitionFormDetected && rawFc?.requisitionType && validReqTypes.has(rawFc.requisitionType)
+      ? rawFc.requisitionType
+      : "NONE"
+  ) as FormComplianceSummary["requisitionType"];
+
+  const conditionalFormsTriggered = Array.from(
+    new Set(
+      (rawFc?.conditionalFormsTriggered || [])
+        .map((item) => String(item).trim())
+        .filter(Boolean)
+    )
+  );
+  if (
+    (requisitionFormRequired || requisitionFormDetected) &&
+    !conditionalFormsTriggered.some((item) => /requisition|\brf\b/i.test(item))
+  ) {
+    conditionalFormsTriggered.unshift("Requisition Form (RF) — Budget / Purchases");
+  }
+
+  const formCompliance: FormComplianceSummary = {
+    apfDetected,
+    apfFormVersion:
+      rawFc?.apfFormVersion?.trim() ||
+      (apfDetected ? "SAO-TEMP1 (Detected)" : "Not Detected"),
+    requisitionFormDetected,
+    requisitionFormRequired,
+    requisitionType,
+    budgetRequested,
+    detectedBudgetTotal:
+      detectedBudgetTotal > 0 ? detectedBudgetTotal : submittedBudgetNum,
+    requiresDeptHeadBudgetReview,
+    detectedActivityNature: rawFc?.detectedActivityNature?.trim() || "Unspecified",
+    conditionalFormsTriggered,
+  };
+
+  const missingFiles = [...(parsed.missingFiles || [])];
+  if (
+    !formCompliance.apfDetected &&
+    !missingFiles.some((f) => /\bapf\b|activity\s+proposal/i.test(f))
+  ) {
+    missingFiles.unshift("Signed Activity Proposal Form (APF — SAO-TEMP1 V3.0)");
+  }
+  if (
+    formCompliance.requisitionFormRequired &&
+    !formCompliance.requisitionFormDetected &&
+    !missingFiles.some((f) => /requisition|\brf\b/i.test(f))
+  ) {
+    missingFiles.push(
+      "Requisition Form (RF) — required because budget/purchase/payment expenses are declared"
+    );
+  }
+
+  const missingFields = (parsed.missingFields || []).filter(
+    (field) => !isPostSubmissionOnlySignatureLine(field)
+  );
   const inconsistencies = parsed.inconsistencies || [];
   const checklistEvaluation = parsed.checklistEvaluation || [];
 
+  const hadOnlyPostSubmissionSigDefect =
+    rawMissingSigLines.length > 0 &&
+    filteredMissingSigLines.length === 0 &&
+    signatureCheck.signaturesDetected &&
+    missingFiles.length === 0 &&
+    missingFields.length === 0 &&
+    inconsistencies.length === 0 &&
+    checklistEvaluation.every((item) => item.met);
+
   const hasDefects =
+    !formCompliance.apfDetected ||
     !signatureCheck.signaturesDetected ||
     signatureCheck.missingSignatureLines.length > 0 ||
     missingFiles.length > 0 ||
     missingFields.length > 0 ||
     inconsistencies.length > 0 ||
     checklistEvaluation.some((item) => !item.met) ||
-    parsed.auditStatus === "DEFECTIVE" ||
-    parsed.overallStatus !== "PASSED";
+    (!hadOnlyPostSubmissionSigDefect &&
+      (parsed.auditStatus === "DEFECTIVE" || parsed.overallStatus !== "PASSED"));
 
   const auditStatus: "COMPLETE" | "DEFECTIVE" = hasDefects ? "DEFECTIVE" : "COMPLETE";
   const overallStatus: "PASSED" | "NEEDS_REVISION" | "FLAGGED" = !hasDefects
     ? "PASSED"
-    : parsed.overallStatus === "FLAGGED"
+    : !formCompliance.apfDetected || parsed.overallStatus === "FLAGGED"
     ? "FLAGGED"
     : "NEEDS_REVISION";
 
   const overview =
     parsed.eventSummary?.overview ||
     parsed.reviewerSummary ||
-    `Automated audit completed for ${metadata.title || "submitted proposal"}.`;
+    `Automated APF audit completed for ${metadata.title || "submitted proposal"}.`;
 
   const verdictMessage =
-    parsed.verdictMessage ||
-    (auditStatus === "COMPLETE"
-      ? "Proposal and attached files are complete, properly signed, and consistent with no missing items."
-      : "Submission has missing requirements, unsigned sections, or inconsistencies that require attention.");
+    parsed.verdictMessage && !(hadOnlyPostSubmissionSigDefect && auditStatus === "COMPLETE")
+      ? parsed.verdictMessage
+      : auditStatus === "COMPLETE"
+      ? formCompliance.requiresDeptHeadBudgetReview
+        ? "APF and Requisition Form are complete, signed, and consistent; routed for Department Head budget clearance."
+        : "APF (SAO-TEMP1) is complete, properly signed, and consistent with no missing conditional forms."
+      : "Submission has missing APF/RF requirements, unsigned pre-submission lines, or inconsistencies that require revision.";
 
   return {
     auditStatus,
@@ -359,6 +544,7 @@ Evaluation Instructions:
       0,
       100
     ),
+    formCompliance,
     missingFiles,
     missingFields,
     signatureCheck,
