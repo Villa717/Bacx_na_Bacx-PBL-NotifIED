@@ -360,13 +360,15 @@ OUTPUT REQUIREMENTS
 1. eventSummary (Jira-style): crisp headline, 2-3 sentence overview, 3-6 scannable keyHighlights (covering Nature of Activity, objectives, schedule, venue/audience, logistics, and budget/RF status).
 2. formCompliance: accurately populate apfDetected, apfFormVersion, requisitionFormDetected, requisitionFormRequired, requisitionType, budgetRequested, detectedBudgetTotal (number, 0 if no budget), requiresDeptHeadBudgetReview, detectedActivityNature, and conditionalFormsTriggered.
 3. signatureCheck: visually distinguish real handwritten/digital signatures or stamps from blank lines or unreplaced template placeholders. ONLY list missing REQUIRED pre-submission signatures/dates in missingSignatureLines. NEVER list Endorsed by, Funding Assured by, or Approved by as missing.
-4. checklistEvaluation: evaluate these 6 concise APC checklist rows:
-   (1) APF (SAO-TEMP1) Activity Details & Lead Org Contacts
-   (2) APF Nature of Activity, Description & Objectives
-   (3) APF Comprehensive Program Design (Schedule & PIC)
-   (4) APF Pre-Submission Signatures (Prepared by & Verified by Adviser)
-   (5) Budget Details & Conditional Requisition Form (RF) — for ₱0 zero-budget events with no RF, mark met=true with neutral wording: "No funding requested (₱0); Requisition Form not applicable." For budgeted events or when RF is attached, cite exact totals and explicitly note "Requires Department Head financial review."
-   (6) Conditional Supporting Forms (Waivers / Logistics / External Co-Org) — mark met=true with "Not triggered by APF" if none apply.
+4. checklistEvaluation: evaluate exactly these 6 APC checklist rows using these exact short requirement titles:
+   (1) "APF (SAO-TEMP1) Activity Details & Lead Org Contacts"
+   (2) "APF Nature of Activity, Description & Objectives"
+   (3) "APF Comprehensive Program Design (Schedule & PIC)"
+   (4) "APF Pre-Submission Signatures (Prepared by & Verified by Adviser)"
+   (5) "Budget Details & Conditional Requisition Form (RF)"
+   (6) "Conditional Supporting Forms (Waivers / Logistics / External Co-Org)"
+   Guidance for row (5) evidence: for ₱0 zero-budget events with no RF, set met=true with neutral wording: "No funding requested (₱0); Requisition Form not applicable." For budgeted events or when RF is attached, cite exact totals and explicitly note "Requires Department Head financial review."
+   Guidance for row (6) evidence: set met=true with "Not triggered by APF." if no waivers, borrowing forms, or external co-org clearances apply.
 5. inconsistencies: list discrepancies between submitted web form metadata and APF/RF values (title, date, time, venue, organization, expectedAttendees, budget) and any APF-vs-RF budget math mismatches. Empty array [] if aligned.
 6. auditStatus & overallStatus:
    - auditStatus = "COMPLETE" and overallStatus = "PASSED" ONLY when apfDetected=true, missingFiles=[], missingFields=[], inconsistencies=[], missingSignatureLines=[], signaturesDetected=true, and every checklistEvaluation item has met=true. (Note: a complete budgeted APF+RF still gets auditStatus="COMPLETE" and requiresDeptHeadBudgetReview=true so Department Head can endorse the budget!)
