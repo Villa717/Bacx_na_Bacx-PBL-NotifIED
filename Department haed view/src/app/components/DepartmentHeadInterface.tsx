@@ -883,7 +883,7 @@ export function DepartmentHeadInterface({
                 setSidebarOpen(false);
               }
             }}
-            className={`rounded p-1.5 text-[#B8C3E3] hover:bg-white/10 hover:text-white cursor-pointer ${focusRingLight}`}
+            className={`lg:hidden rounded p-1.5 text-[#B8C3E3] hover:bg-white/10 hover:text-white cursor-pointer ${focusRingLight}`}
           >
             <X className="size-4" />
           </button>
