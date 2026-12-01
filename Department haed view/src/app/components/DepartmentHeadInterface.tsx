@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
+  ArrowLeft,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -619,14 +620,14 @@ export default function DepartmentHeadPortal() {
 
   if (isLoggedIn) {
     return (
-      <div className="h-screen w-full bg-[#F2F4F7] font-sans text-[#18212F]">
+      <div className="h-[100dvh] w-full bg-[#F2F4F7] font-sans text-[#18212F] overflow-hidden">
         <DepartmentHeadInterface currentUser={currentUser} onLogout={handleLogout} />
       </div>
     );
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#F2F4F7] p-6 font-sans text-[#18212F]">
+    <div className="flex min-h-[100dvh] items-center justify-center bg-[#F2F4F7] p-4 sm:p-6 font-sans text-[#18212F]">
       <div className="w-full max-w-sm">
         <p className="mb-5 font-serif text-2xl font-semibold">CampusSync</p>
         <div className="rounded-lg border border-[#DDE2EA] border-t-4 border-t-[#24408E] bg-white p-6">
@@ -768,15 +769,38 @@ export function DepartmentHeadInterface({
   onLogout?: () => void;
 }) {
   const [activeView, setActiveView] = useState<DeptNavView>("Proposal Approvals");
-  const [sidebarOpen, setSidebarOpen] = useState(false); // mobile drawer
-  const [collapsed, setCollapsed] = useState(false); // desktop
-  const openSidebar = () => {
-    setSidebarOpen(true);
-    setCollapsed(false);
+  const [sidebarOpen, setSidebarOpen] = useState(false); // mobile / narrow drawer (< lg)
+  const [collapsed, setCollapsed] = useState(false); // desktop toggle (>= lg)
+
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const handleViewportChange = (e: MediaQueryListEvent) => {
+      if (e.matches) {
+        setSidebarOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setSidebarOpen(false);
+      }
+    };
+    mq.addEventListener("change", handleViewportChange);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      mq.removeEventListener("change", handleViewportChange);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, []);
+
+  const toggleSidebar = () => {
+    if (typeof window !== "undefined" && window.innerWidth >= 1024) {
+      setCollapsed((prev) => !prev);
+    } else {
+      setSidebarOpen((prev) => !prev);
+    }
   };
-  const closeSidebar = () => {
+  const closeMobileSidebar = () => {
     setSidebarOpen(false);
-    setCollapsed(true);
   };
   const [events, setEvents] = useState<EventRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -830,17 +854,21 @@ export function DepartmentHeadInterface({
   ];
 
   return (
-    <div className="flex h-full w-full overflow-hidden">
+    <div className="relative flex h-full w-full overflow-hidden">
       {sidebarOpen && (
-        <div className="fixed inset-0 z-40 bg-[#18212F]/50 lg:hidden" onClick={closeSidebar} />
+        <div
+          className="fixed inset-0 z-40 bg-[#18212F]/50 lg:hidden"
+          onClick={closeMobileSidebar}
+          aria-hidden="true"
+        />
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex w-56 shrink-0 flex-col bg-[#1C2D63] text-white transition-transform lg:static lg:translate-x-0 ${
-          sidebarOpen ? "translate-x-0" : "-translate-x-full"
+        className={`fixed inset-y-0 left-0 z-50 flex w-60 shrink-0 flex-col bg-[#1C2D63] text-white transition-transform duration-200 lg:static lg:translate-x-0 ${
+          sidebarOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full"
         } ${collapsed ? "lg:hidden" : ""}`}
       >
-        <div className="flex items-center justify-between px-5 py-5">
+        <div className="flex items-center justify-between border-b border-white/10 bg-[#162452] px-5 py-4 shrink-0">
           <span className="flex items-center gap-2 font-serif text-xl font-semibold">
             <span className="size-2.5 rounded-sm bg-[#F2B84B]" aria-hidden="true" />
             CampusSync
@@ -848,14 +876,20 @@ export function DepartmentHeadInterface({
           <button
             type="button"
             aria-label="Close sidebar"
-            onClick={closeSidebar}
+            onClick={() => {
+              if (typeof window !== "undefined" && window.innerWidth >= 1024) {
+                setCollapsed(true);
+              } else {
+                setSidebarOpen(false);
+              }
+            }}
             className={`rounded p-1.5 text-[#B8C3E3] hover:bg-white/10 hover:text-white cursor-pointer ${focusRingLight}`}
           >
             <X className="size-4" />
           </button>
         </div>
 
-        <nav aria-label="Main" className="flex-1 space-y-0.5 px-2">
+        <nav aria-label="Main" className="flex-1 space-y-0.5 overflow-y-auto px-2 py-3">
           {nav.map(({ label, badge }) => {
             const active = activeView === label;
             return (
@@ -884,7 +918,7 @@ export function DepartmentHeadInterface({
           })}
         </nav>
 
-        <div className="border-t border-white/10 p-4">
+        <div className="border-t border-white/10 bg-[#162452] p-4 shrink-0">
           <div className="flex items-center gap-3">
             <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-white/10 text-xs font-semibold">
               {initialsOf(displayName)}
@@ -906,22 +940,29 @@ export function DepartmentHeadInterface({
         </div>
       </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <div
-          className={`flex items-center gap-3 border-b border-[#DDE2EA] bg-white px-4 py-3 ${
-            collapsed ? "" : "lg:hidden"
-          }`}
-        >
-          <button
-            type="button"
-            aria-label="Open sidebar"
-            onClick={openSidebar}
-            className={`rounded p-1.5 text-[#24408E] hover:bg-[#EAEFFA] cursor-pointer ${focusRing}`}
-          >
-            <Menu className="size-5" />
-          </button>
-          <span className="text-sm font-medium">{activeView}</span>
-        </div>
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        {/* Persistent RAMS-Style Top Header Bar */}
+        <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b-2 border-b-[#F2B84B] bg-white px-3 sm:px-5 z-30">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <button
+              type="button"
+              aria-label="Toggle navigation sidebar"
+              title="Toggle navigation menu"
+              onClick={toggleSidebar}
+              className={`rounded p-1.5 text-[#18212F] hover:bg-[#F2F4F7] hover:text-[#24408E] cursor-pointer shrink-0 ${focusRing}`}
+            >
+              <Menu className="size-5" />
+            </button>
+            <span className="truncate text-sm font-semibold text-[#24408E]">{activeView}</span>
+          </div>
+          <div className="flex items-center gap-2 text-xs text-[#5B6678] shrink-0">
+            <span className="hidden sm:inline truncate max-w-[180px] md:max-w-xs font-medium text-[#18212F]">
+              {displayName}
+            </span>
+            <span className="hidden md:inline text-[#C9D0DB]">|</span>
+            <span className="hidden md:inline truncate max-w-[180px]">{displayDept}</span>
+          </div>
+        </header>
 
         {activeView === "Proposal Approvals" && (
           <ProposalApprovalsView
@@ -991,6 +1032,7 @@ function ProposalApprovalsView({
   const [tier, setTier] = useState<Tier>("ALL");
   const [statusFilter, setStatusFilter] = useState<"PENDING" | "ALL">("PENDING");
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [mobileShowDetail, setMobileShowDetail] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [dialog, setDialog] = useState<null | "revision" | "reject">(null);
@@ -1380,13 +1422,15 @@ function ProposalApprovalsView({
   );
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+    <div className="flex min-h-0 flex-1 overflow-hidden">
       <section
         aria-label="Proposal queue"
-        className="flex shrink-0 flex-col border-b border-[#DDE2EA] bg-white max-md:max-h-72 md:w-84 md:border-b-0 md:border-r"
+        className={`${
+          mobileShowDetail && selected ? "hidden lg:flex" : "flex"
+        } w-full lg:w-84 shrink-0 flex-col bg-white lg:border-r border-[#DDE2EA] min-h-0 flex-1 lg:flex-none`}
       >
         <div className="space-y-3 border-b border-[#DDE2EA] p-4">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h1 className="font-serif text-lg font-semibold">Proposals</h1>
               <p className="text-xs text-[#5B6678]">{queue.length} sorted by priority</p>
@@ -1398,6 +1442,7 @@ function ProposalApprovalsView({
                   onClick={() => {
                     setStatusFilter("PENDING");
                     setSelectedId(null);
+                    setMobileShowDetail(false);
                   }}
                   className={`rounded px-2 py-0.5 font-medium cursor-pointer ${
                     statusFilter === "PENDING"
@@ -1412,6 +1457,7 @@ function ProposalApprovalsView({
                   onClick={() => {
                     setStatusFilter("ALL");
                     setSelectedId(null);
+                    setMobileShowDetail(false);
                   }}
                   className={`rounded px-2 py-0.5 font-medium cursor-pointer ${
                     statusFilter === "ALL"
@@ -1495,12 +1541,14 @@ function ProposalApprovalsView({
                   onClick={() => {
                     setSelectedId(item.event_id);
                     setBudgetRemarks("");
+                    setMobileShowDetail(true);
                   }}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" || e.key === " ") {
                       e.preventDefault();
                       setSelectedId(item.event_id);
                       setBudgetRemarks("");
+                      setMobileShowDetail(true);
                     }
                   }}
                   className={`w-full px-4 py-3 text-left cursor-pointer ${focusRing} ${
@@ -1607,12 +1655,29 @@ function ProposalApprovalsView({
       </section>
 
       {selected ? (
-        <article className="flex min-w-0 flex-1 flex-col overflow-y-auto">
-          <div className="flex-1 space-y-7 p-6 md:p-8">
+        <article
+          className={`${
+            mobileShowDetail ? "flex" : "hidden lg:flex"
+          } min-w-0 flex-1 flex-col overflow-y-auto`}
+        >
+          {/* Mobile / Narrow-Window Back Bar */}
+          <div className="lg:hidden sticky top-0 z-20 flex items-center justify-between gap-2 border-b border-[#DDE2EA] bg-white px-4 py-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setMobileShowDetail(false)}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#24408E] hover:underline cursor-pointer"
+            >
+              <ArrowLeft className="size-3.5" aria-hidden="true" />
+              Back to Proposals
+            </button>
+            <span className="text-xs text-[#5B6678]">{queue.length} in queue</span>
+          </div>
+
+          <div className="flex-1 space-y-7 p-4 sm:p-6 md:p-8">
             <header className="flex flex-wrap items-start justify-between gap-4">
-              <div>
+              <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2.5">
-                  <h2 className="font-serif text-2xl font-semibold">{selected.title}</h2>
+                  <h2 className="font-serif text-xl sm:text-2xl font-semibold">{selected.title}</h2>
                   <StatusBadge status={selected.status} />
                   <span className={`rounded px-2 py-0.5 text-xs font-medium ${selected.u.badgeCls}`}>
                     {selectedTriage
@@ -2244,9 +2309,15 @@ function ProposalApprovalsView({
             ))}
         </article>
       ) : loading && events.length === 0 ? (
-        <DetailSkeleton />
+        <div className={`${mobileShowDetail ? "flex" : "hidden lg:flex"} flex-1 min-w-0`}>
+          <DetailSkeleton />
+        </div>
       ) : (
-        <div className="flex flex-1 items-center justify-center text-sm text-[#5B6678]">
+        <div
+          className={`${
+            mobileShowDetail ? "flex" : "hidden lg:flex"
+          } flex-1 items-center justify-center p-6 text-sm text-[#5B6678]`}
+        >
           Select a proposal to review it.
         </div>
       )}
@@ -2404,6 +2475,7 @@ function EventSurveysView({
   events: EventRecord[];
 }) {
   const [selectedId, setSelectedId] = useState(surveys[0]?.id ?? "");
+  const [mobileShowDetail, setMobileShowDetail] = useState(false);
   const [creating, setCreating] = useState(false);
   const [eventId, setEventId] = useState<number | null>(null);
   const [qText, setQText] = useState("");
@@ -2445,6 +2517,7 @@ function EventSurveysView({
     };
     setSurveys((prev) => [created, ...prev]);
     setSelectedId(created.id);
+    setMobileShowDetail(true);
     setCreating(false);
     setDraft([DEFAULT_QUESTION]);
   };
@@ -2491,12 +2564,14 @@ function EventSurveysView({
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+    <div className="flex min-h-0 flex-1 overflow-hidden">
       <section
         aria-label="Surveys"
-        className="flex shrink-0 flex-col border-b border-[#DDE2EA] bg-white max-md:max-h-60 md:w-80 md:border-b-0 md:border-r"
+        className={`${
+          mobileShowDetail && active ? "hidden lg:flex" : "flex"
+        } w-full lg:w-80 shrink-0 flex-col bg-white lg:border-r border-[#DDE2EA] min-h-0 flex-1 lg:flex-none`}
       >
-        <div className="flex items-center justify-between border-b border-[#DDE2EA] p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DDE2EA] p-4">
           <h1 className="font-serif text-lg font-semibold">Surveys</h1>
           <button
             type="button"
@@ -2521,6 +2596,7 @@ function EventSurveysView({
                   onClick={() => {
                     setSelectedId(s.id);
                     setAnalysisError("");
+                    setMobileShowDetail(true);
                   }}
                   className={`w-full border-b border-[#DDE2EA] px-4 py-3 text-left cursor-pointer ${focusRing} ${
                     isSel ? "bg-[#EAEFFA] shadow-[inset_3px_0_0_#24408E]" : "hover:bg-[#F7F8FA]"
@@ -2541,10 +2617,28 @@ function EventSurveysView({
       </section>
 
       {active ? (
-        <article className="min-w-0 flex-1 space-y-8 overflow-y-auto p-6 md:p-8">
+        <article
+          className={`${
+            mobileShowDetail ? "flex" : "hidden lg:flex"
+          } min-w-0 flex-1 flex-col overflow-y-auto`}
+        >
+          {/* Mobile / Narrow-Window Back Bar */}
+          <div className="lg:hidden sticky top-0 z-20 flex items-center justify-between gap-2 border-b border-[#DDE2EA] bg-white px-4 py-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setMobileShowDetail(false)}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#24408E] hover:underline cursor-pointer"
+            >
+              <ArrowLeft className="size-3.5" aria-hidden="true" />
+              Back to Surveys
+            </button>
+            <span className="text-xs text-[#5B6678]">{surveys.length} surveys</span>
+          </div>
+
+          <div className="space-y-8 p-4 sm:p-6 md:p-8">
           <header className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <h2 className="font-serif text-2xl font-semibold">{active.eventTitle}</h2>
+            <div className="min-w-0">
+              <h2 className="font-serif text-xl sm:text-2xl font-semibold">{active.eventTitle}</h2>
               <p className="mt-1 text-sm text-[#5B6678]">{active.organization}</p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -2578,7 +2672,7 @@ function EventSurveysView({
             </p>
           )}
 
-          <dl className="grid grid-cols-3 gap-4 border-y border-[#DDE2EA] py-4">
+          <dl className="grid grid-cols-1 sm:grid-cols-3 gap-4 border-y border-[#DDE2EA] py-4">
             {[
               ["Responses", `${active.responsesCount} / ${active.targetAudience}`],
               ["Participation", rate(active)],
@@ -2616,9 +2710,14 @@ function EventSurveysView({
               ))}
             </ol>
           </section>
+          </div>
         </article>
       ) : (
-        <div className="flex flex-1 items-center justify-center text-sm text-[#5B6678]">
+        <div
+          className={`${
+            mobileShowDetail ? "flex" : "hidden lg:flex"
+          } flex-1 items-center justify-center p-6 text-sm text-[#5B6678]`}
+        >
           Create a survey to get started.
         </div>
       )}
@@ -2828,9 +2927,9 @@ function EventReportsView({
   };
 
   return (
-    <div className="flex-1 space-y-8 overflow-y-auto p-6 md:p-8">
+    <div className="flex-1 space-y-8 overflow-y-auto p-4 sm:p-6 md:p-8">
       <header className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="font-serif text-2xl font-semibold">Event reports</h1>
+        <h1 className="font-serif text-xl sm:text-2xl font-semibold">Event reports</h1>
         <button type="button" onClick={exportCsv} className={btnOutline}>
           <Download className="size-4" aria-hidden="true" /> Export CSV
         </button>
@@ -2845,7 +2944,7 @@ function EventReportsView({
         ].map(([k, v]) => (
           <div key={k}>
             <dt className="text-xs text-[#5B6678]">{k}</dt>
-            <dd className="mt-0.5 text-2xl font-semibold text-[#24408E]">{v}</dd>
+            <dd className="mt-0.5 text-xl sm:text-2xl font-semibold text-[#24408E]">{v}</dd>
           </div>
         ))}
       </dl>
@@ -2860,7 +2959,7 @@ function EventReportsView({
                 Synthesize student sentiment scores, key strengths, and actionable recommendations.
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex w-full sm:w-auto flex-wrap items-center gap-2">
               <select
                 aria-label="Select event for AI feedback diagnostics"
                 value={targetReportEvent.event_id}
@@ -2868,7 +2967,7 @@ function EventReportsView({
                   setSelectedReportEventId(Number(e.target.value));
                   setReportAiError("");
                 }}
-                className={`${input} w-auto max-w-xs`}
+                className={`${input} w-full sm:w-auto sm:max-w-xs`}
               >
                 {events.map((ev) => (
                   <option key={ev.event_id} value={ev.event_id}>
