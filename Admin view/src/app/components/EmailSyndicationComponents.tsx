@@ -610,19 +610,19 @@ export function InstitutionalMailingListView({
   };
 
   return (
-    <div className="flex-1 overflow-y-auto p-6 md:p-8 space-y-6 text-left">
+    <div className="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8 space-y-6 text-left">
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#DDE2EA] pb-4">
-        <div>
-          <h1 className="text-lg font-bold text-[#18212F] flex items-center gap-2">
-            <Mail className="size-4 text-[#24408E]" /> Institutional Distribution Lists (Outlook / Campus Group Emails)
+        <div className="min-w-0">
+          <h1 className="text-base sm:text-lg font-bold text-[#18212F] flex items-center gap-2">
+            <Mail className="size-4 text-[#24408E] shrink-0" /> Institutional Distribution Lists (Outlook / Campus Group Emails)
           </h1>
           <p className="text-xs text-[#5B6678] mt-0.5">
             Configure singular campus group aliases (such as <span className="font-mono text-[#18212F]">allstudents@apc.edu.ph</span> or <span className="font-mono text-[#18212F]">socit-students@apc.edu.ph</span>) that automatically receive AI-formatted event announcements via private BCC once an approved event&apos;s survey is finalized.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {emailProvider && (
             <span
               title={emailProvider.detail}
@@ -633,9 +633,9 @@ export function InstitutionalMailingListView({
               }`}
             >
               {emailProvider.configured ? (
-                <ShieldCheck className="size-3.5" />
+                <ShieldCheck className="size-3.5 shrink-0" />
               ) : (
-                <FlaskConical className="size-3.5" />
+                <FlaskConical className="size-3.5 shrink-0" />
               )}
               {emailProvider.configured
                 ? `Live Delivery Active (${emailProvider.provider.toUpperCase()})`
@@ -654,7 +654,7 @@ export function InstitutionalMailingListView({
       </div>
 
       {/* KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="p-4 rounded-none bg-white border border-[#DDE2EA] shadow-xs">
           <div className="text-[10px] font-mono uppercase text-[#5B6678]">Student Distribution Lists</div>
           <div className="text-2xl font-black text-[#24408E] mt-1">{activeStudents}</div>
@@ -852,9 +852,9 @@ export function InstitutionalMailingListView({
 
       {/* Dispatched Institutional Announcements Audit Log */}
       <div className="rounded-none bg-white border border-[#DDE2EA] shadow-xs overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-[#DDE2EA] bg-[#F7F8FA] flex items-center justify-between">
+        <div className="px-4 sm:px-5 py-3.5 border-b border-[#DDE2EA] bg-[#F7F8FA] flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-xs font-bold uppercase tracking-wider text-[#24408E] flex items-center gap-2">
-            <Send className="size-3.5" /> Institutional Email Dispatch Log ({dispatches.length})
+            <Send className="size-3.5 shrink-0" /> Institutional Email Dispatch Log ({dispatches.length})
           </h2>
           <span className="text-[11px] text-[#5B6678]">
             Automatically populated when approved event surveys finalize
