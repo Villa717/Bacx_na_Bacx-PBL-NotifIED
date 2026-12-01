@@ -39,8 +39,10 @@ import {
   Lock,
   X,
   Wallet,
+  ArrowLeft,
   ArrowRight,
   FileText,
+  Menu,
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import {
@@ -726,35 +728,35 @@ export default function CoordinatorView() {
   if (!isLoggedIn) {
     return (
       <div
-        className="min-h-screen w-full relative flex flex-col justify-between p-6 md:p-10 font-sans text-white bg-[#D97706] bg-cover bg-center overflow-x-hidden"
+        className="min-h-[100dvh] w-full relative flex flex-col justify-between p-4 sm:p-6 md:p-10 font-sans text-white bg-[#D97706] bg-cover bg-center overflow-x-hidden"
         style={{ backgroundImage: `url(${adminBg})` }}
       >
         {/* ── Top Header Navigation ── */}
-        <header className="w-full flex items-center justify-between z-10 shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="size-9 bg-[#0B132B] flex items-center justify-center font-black text-[#FFD000] text-lg border border-white/10 shadow-md rounded-none">
+        <header className="w-full flex flex-wrap items-center justify-between gap-3 z-10 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="size-9 bg-[#0B132B] flex items-center justify-center font-black text-[#FFD000] text-lg border border-white/10 shadow-md rounded-none shrink-0">
               C
             </div>
-            <div className="text-left">
+            <div className="text-left min-w-0">
               <div className="flex items-center gap-2">
                 <span className="font-black text-lg text-white tracking-tight">CampusSync</span>
                 <span className="bg-[#0B132B] text-[#FFD000] text-[10px] font-mono font-bold px-2 py-0.5 uppercase tracking-wider border border-white/10 rounded-none">
                   ADMIN
                 </span>
               </div>
-              <p className="text-[11px] text-white/80 font-medium">Bacx to bacx Enterprise System</p>
+              <p className="text-[11px] text-white/80 font-medium truncate">Bacx to bacx Enterprise System</p>
             </div>
           </div>
 
-          <div className="inline-flex items-center gap-2 px-3 py-1 bg-[#0B132B] border border-white/15 text-white text-xs font-semibold shadow-md rounded-none">
-            <span className="size-2 bg-emerald-400"></span>
+          <div className="inline-flex items-center gap-2 px-3 py-1 bg-[#0B132B] border border-white/15 text-white text-[11px] sm:text-xs font-semibold shadow-md rounded-none">
+            <span className="size-2 bg-emerald-400 shrink-0"></span>
             CAMPUSSYNC: ADMIN COORDINATOR
           </div>
         </header>
 
         {/* ── Main Left-Weighted Auth Terminal ── */}
-        <main className="w-full my-auto py-8 z-10 flex items-center justify-start lg:pl-16">
-          <div className="w-full max-w-[440px] bg-[#0E1528] border border-white/10 shadow-2xl p-8 md:p-10 text-left rounded-none">
+        <main className="w-full my-auto py-6 sm:py-8 z-10 flex items-center justify-center lg:justify-start lg:pl-16">
+          <div className="w-full max-w-[440px] bg-[#0E1528] border border-white/10 shadow-2xl p-6 sm:p-8 md:p-10 text-left rounded-none">
             <div className="flex items-center justify-between text-[10px] font-mono tracking-widest text-[#FFD000] mb-3 uppercase">
               <span>AUTHORIZED CLEARANCE ACCESS</span>
               <span className="text-white/40">v2.5 SECURE</span>
@@ -1026,6 +1028,46 @@ export function CoordinatorInterface({
     "home" | "approvals" | "surveys" | "mailing" | "accounts" | "engagement"
   >("home");
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+  const [mobileShowProposalDetail, setMobileShowProposalDetail] = useState(false);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const handleViewportChange = (e: MediaQueryListEvent) => {
+      if (e.matches) {
+        setIsMobileSidebarOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setIsMobileSidebarOpen(false);
+      }
+    };
+    mq.addEventListener("change", handleViewportChange);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      mq.removeEventListener("change", handleViewportChange);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, []);
+
+  const handleToggleSidebar = () => {
+    if (typeof window !== "undefined" && window.innerWidth >= 1024) {
+      setIsSidebarCollapsed((prev) => !prev);
+    } else {
+      setIsMobileSidebarOpen((prev) => !prev);
+    }
+  };
+
+  const handleSelectNav = (
+    nav: "home" | "approvals" | "surveys" | "mailing" | "accounts" | "engagement"
+  ) => {
+    setActiveNav(nav);
+    setIsMobileSidebarOpen(false);
+    if (nav === "approvals") {
+      setMobileShowProposalDetail(false);
+    }
+  };
 
   const [events, setEvents] = useState<EventRecord[]>([]);
   const [triageTier, setTriageTier] = useState<"ALL" | "P1" | "P2" | "P3">("ALL");
@@ -1339,6 +1381,7 @@ export function CoordinatorInterface({
       dismissToast(notificationId);
     }
     setShowNotificationDrawer(false);
+    setIsMobileSidebarOpen(false);
     setActiveNav("approvals");
     setTriageTier("ALL");
     const targetEv = events.find((ev) => ev.event_id === eventId);
@@ -1348,6 +1391,7 @@ export function CoordinatorInterface({
       setReviewFilter("PENDING");
     }
     setSelectedEventId(eventId);
+    setMobileShowProposalDetail(true);
   };
 
   const baseEventsList = reviewFilter === "PENDING" ? pendingReviewEvents : events;
@@ -2970,22 +3014,35 @@ export function CoordinatorInterface({
     1
   );
 
+  const compactSidebar = isSidebarCollapsed && !isMobileSidebarOpen;
+
   return (
-    <div className="h-screen w-full flex overflow-hidden bg-[#F2F4F7] text-[#18212F] font-sans">
-      {/* ── INSTITUTIONAL BLUE COLLAPSIBLE LEFT SIDEBAR NAVIGATION ── */}
+    <div className="h-[100dvh] w-full flex overflow-hidden bg-[#F2F4F7] text-[#18212F] font-sans relative">
+      {/* Mobile / Narrow-Window Drawer Backdrop */}
+      {isMobileSidebarOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-[#18212F]/50 lg:hidden"
+          onClick={() => setIsMobileSidebarOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
+      {/* ── INSTITUTIONAL BLUE RAMS-STYLE RESPONSIVE SIDEBAR NAVIGATION ── */}
       <aside
-        className={`${
-          isSidebarCollapsed ? "w-20" : "w-64"
-        } bg-[#1C2D63] border-r border-[#162452] text-white flex flex-col justify-between shrink-0 select-none transition-all duration-200`}
+        className={`fixed inset-y-0 left-0 z-50 w-64 ${
+          isSidebarCollapsed ? "lg:w-20" : "lg:w-64"
+        } bg-[#1C2D63] border-r border-[#162452] text-white flex flex-col justify-between shrink-0 select-none transition-all duration-200 lg:static lg:translate-x-0 ${
+          isMobileSidebarOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full"
+        }`}
       >
-        <div>
-          {/* Institutional Brand Header + Collapse Toggle */}
-          <div className="p-4 border-b border-white/10 bg-[#162452] flex items-center justify-between gap-2">
+        <div className="flex flex-col min-h-0 flex-1">
+          {/* Institutional Brand Header + Collapse/Close Toggle */}
+          <div className="p-4 border-b border-white/10 bg-[#162452] flex items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-3 min-w-0">
               <div className="size-9 rounded-none bg-[#24408E] border border-[#F2B84B]/50 flex items-center justify-center font-black text-[#F2B84B] text-lg shrink-0">
                 C
               </div>
-              {!isSidebarCollapsed && (
+              {!compactSidebar && (
                 <div className="min-w-0 text-left">
                   <div className="font-bold text-sm tracking-tight text-white truncate">CampusSync</div>
                   <div className="text-[10px] font-mono text-[#B8C3E3] tracking-wider uppercase truncate">
@@ -2999,16 +3056,24 @@ export function CoordinatorInterface({
               type="button"
               onClick={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
               title={isSidebarCollapsed ? "Expand Sidebar" : "Collapse Sidebar"}
-              className="p-1.5 rounded-none text-[#B8C3E3] hover:text-white hover:bg-white/10 transition cursor-pointer shrink-0"
+              className="hidden lg:inline-flex p-1.5 rounded-none text-[#B8C3E3] hover:text-white hover:bg-white/10 transition cursor-pointer shrink-0"
             >
               {isSidebarCollapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsMobileSidebarOpen(false)}
+              aria-label="Close navigation menu"
+              className="lg:hidden p-1.5 rounded-none text-[#B8C3E3] hover:text-white hover:bg-white/10 transition cursor-pointer shrink-0"
+            >
+              <X className="size-4" />
             </button>
           </div>
 
           {/* Categorized Menu */}
-          <nav className="py-4 px-2 space-y-5">
+          <nav className="py-4 px-2 space-y-5 overflow-y-auto flex-1">
             <div>
-              {!isSidebarCollapsed && (
+              {!compactSidebar && (
                 <div className="px-3 mb-1.5 text-[10px] font-semibold tracking-wider text-[#B8C3E3] uppercase">
                   OVERVIEW
                 </div>
@@ -3016,9 +3081,9 @@ export function CoordinatorInterface({
               <button
                 type="button"
                 title="Home"
-                onClick={() => setActiveNav("home")}
+                onClick={() => handleSelectNav("home")}
                 className={`w-full px-3 py-2.5 rounded-none text-xs flex items-center ${
-                  isSidebarCollapsed ? "justify-center" : "gap-3"
+                  compactSidebar ? "justify-center" : "gap-3"
                 } transition-colors cursor-pointer ${
                   activeNav === "home"
                     ? "bg-white/15 text-white font-semibold shadow-[inset_3px_0_0_#F2B84B]"
@@ -3026,12 +3091,12 @@ export function CoordinatorInterface({
                 }`}
               >
                 <Home className="size-4 text-[#F2B84B] shrink-0" />
-                {!isSidebarCollapsed && <span>Home</span>}
+                {!compactSidebar && <span>Home</span>}
               </button>
             </div>
 
             <div>
-              {!isSidebarCollapsed && (
+              {!compactSidebar && (
                 <div className="px-3 mb-1.5 text-[10px] font-semibold tracking-wider text-[#B8C3E3] uppercase">
                   CLEARANCE WORKFLOW
                 </div>
@@ -3039,9 +3104,9 @@ export function CoordinatorInterface({
               <button
                 type="button"
                 title="Pending Approvals"
-                onClick={() => setActiveNav("approvals")}
+                onClick={() => handleSelectNav("approvals")}
                 className={`w-full px-3 py-2.5 rounded-none text-xs flex items-center ${
-                  isSidebarCollapsed ? "justify-center relative" : "justify-between"
+                  compactSidebar ? "justify-center relative" : "justify-between"
                 } transition-colors cursor-pointer ${
                   activeNav === "approvals"
                     ? "bg-white/15 text-white font-semibold shadow-[inset_3px_0_0_#F2B84B]"
@@ -3050,12 +3115,12 @@ export function CoordinatorInterface({
               >
                 <span className="flex items-center gap-3">
                   <ClipboardCheck className="size-4 text-[#F2B84B] shrink-0" />
-                  {!isSidebarCollapsed && <span>Pending Approvals</span>}
+                  {!compactSidebar && <span>Pending Approvals</span>}
                 </span>
                 {pendingReviewEvents.length > 0 && (
                   <span
                     className={`${
-                      isSidebarCollapsed ? "absolute top-1.5 right-2 px-1 text-[9px]" : "px-1.5 py-0.5 text-[10px]"
+                      compactSidebar ? "absolute top-1.5 right-2 px-1 text-[9px]" : "px-1.5 py-0.5 text-[10px]"
                     } rounded-none font-bold bg-[#F2B84B] text-[#1C2D63]`}
                   >
                     {pendingReviewEvents.length}
@@ -3065,7 +3130,7 @@ export function CoordinatorInterface({
             </div>
 
             <div>
-              {!isSidebarCollapsed && (
+              {!compactSidebar && (
                 <div className="px-3 mb-1.5 text-[10px] font-semibold tracking-wider text-[#B8C3E3] uppercase">
                   GOVERNANCE & ANALYTICS
                 </div>
@@ -3073,9 +3138,9 @@ export function CoordinatorInterface({
               <button
                 type="button"
                 title="Surveys"
-                onClick={() => setActiveNav("surveys")}
+                onClick={() => handleSelectNav("surveys")}
                 className={`w-full px-3 py-2.5 rounded-none text-xs flex items-center ${
-                  isSidebarCollapsed ? "justify-center" : "gap-3"
+                  compactSidebar ? "justify-center" : "gap-3"
                 } transition-colors cursor-pointer ${
                   activeNav === "surveys"
                     ? "bg-white/15 text-white font-semibold shadow-[inset_3px_0_0_#F2B84B]"
@@ -3083,15 +3148,15 @@ export function CoordinatorInterface({
                 }`}
               >
                 <BarChart3 className="size-4 text-[#F2B84B] shrink-0" />
-                {!isSidebarCollapsed && <span>Surveys</span>}
+                {!compactSidebar && <span>Surveys</span>}
               </button>
 
               <button
                 type="button"
                 title="Institutional Mailing List"
-                onClick={() => setActiveNav("mailing")}
+                onClick={() => handleSelectNav("mailing")}
                 className={`w-full px-3 py-2.5 mt-0.5 rounded-none text-xs flex items-center ${
-                  isSidebarCollapsed ? "justify-center relative" : "justify-between"
+                  compactSidebar ? "justify-center relative" : "justify-between"
                 } transition-colors cursor-pointer ${
                   activeNav === "mailing"
                     ? "bg-white/15 text-white font-semibold shadow-[inset_3px_0_0_#F2B84B]"
@@ -3100,9 +3165,9 @@ export function CoordinatorInterface({
               >
                 <span className="flex items-center gap-3">
                   <Mail className="size-4 text-[#F2B84B] shrink-0" />
-                  {!isSidebarCollapsed && <span>Mailing List</span>}
+                  {!compactSidebar && <span>Mailing List</span>}
                 </span>
-                {!isSidebarCollapsed && mailingRecipients.filter((r) => r.is_active).length > 0 && (
+                {!compactSidebar && mailingRecipients.filter((r) => r.is_active).length > 0 && (
                   <span className="px-1.5 py-0.5 text-[10px] rounded-none font-bold bg-white/15 text-[#F2B84B]">
                     {mailingRecipients.filter((r) => r.is_active).length}
                   </span>
@@ -3112,9 +3177,9 @@ export function CoordinatorInterface({
               <button
                 type="button"
                 title="Account Management"
-                onClick={() => setActiveNav("accounts")}
+                onClick={() => handleSelectNav("accounts")}
                 className={`w-full px-3 py-2.5 mt-0.5 rounded-none text-xs flex items-center ${
-                  isSidebarCollapsed ? "justify-center" : "gap-3"
+                  compactSidebar ? "justify-center" : "gap-3"
                 } transition-colors cursor-pointer ${
                   activeNav === "accounts"
                     ? "bg-white/15 text-white font-semibold shadow-[inset_3px_0_0_#F2B84B]"
@@ -3122,15 +3187,15 @@ export function CoordinatorInterface({
                 }`}
               >
                 <Users className="size-4 text-[#F2B84B] shrink-0" />
-                {!isSidebarCollapsed && <span>Account Management</span>}
+                {!compactSidebar && <span>Account Management</span>}
               </button>
 
               <button
                 type="button"
                 title="Engagement Analytics"
-                onClick={() => setActiveNav("engagement")}
+                onClick={() => handleSelectNav("engagement")}
                 className={`w-full px-3 py-2.5 mt-0.5 rounded-none text-xs flex items-center ${
-                  isSidebarCollapsed ? "justify-center" : "gap-3"
+                  compactSidebar ? "justify-center" : "gap-3"
                 } transition-colors cursor-pointer ${
                   activeNav === "engagement"
                     ? "bg-white/15 text-white font-semibold shadow-[inset_3px_0_0_#F2B84B]"
@@ -3138,15 +3203,15 @@ export function CoordinatorInterface({
                 }`}
               >
                 <TrendingUp className="size-4 text-[#F2B84B] shrink-0" />
-                {!isSidebarCollapsed && <span>Engagement Analytics</span>}
+                {!compactSidebar && <span>Engagement Analytics</span>}
               </button>
             </div>
           </nav>
         </div>
 
         {/* Bottom Profile & Logout */}
-        <div className="p-4 border-t border-white/10 bg-[#162452] space-y-3">
-          {!isSidebarCollapsed && (
+        <div className="p-4 border-t border-white/10 bg-[#162452] space-y-3 shrink-0">
+          {!compactSidebar && (
             <div className="text-left">
               <div className="text-[10px] font-mono text-[#7CE3B0] uppercase">● Clearance Authority</div>
               <div className="text-xs font-semibold text-white truncate">{coordinatorEmail}</div>
@@ -3159,24 +3224,36 @@ export function CoordinatorInterface({
               className="w-full py-2 px-3 rounded-none bg-white/10 hover:bg-white/20 text-white text-xs font-medium transition-colors flex items-center justify-center gap-1.5 cursor-pointer border border-white/20"
             >
               <LogOut className="size-3.5 shrink-0" />
-              {!isSidebarCollapsed && <span>Exit to Login</span>}
+              {!compactSidebar && <span>Exit to Login</span>}
             </button>
           )}
         </div>
       </aside>
 
       {/* ── MAIN WORKSPACE CONTAINER (WHITE & BLUE) ── */}
-      <div className="flex-1 flex flex-col h-full overflow-hidden">
-        {/* Crisp White Top Banner Header */}
-        <header className="h-14 bg-white px-6 flex items-center justify-between text-xs text-[#18212F] z-30 border-b border-[#DDE2EA] shrink-0">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="text-[#5B6678] shrink-0">Portal:</span>
+      <div className="flex-1 min-w-0 flex flex-col h-full overflow-hidden">
+        {/* Crisp White RAMS-Style Top Banner Header */}
+        <header className="h-14 bg-white px-3 sm:px-6 flex items-center justify-between gap-2 text-xs text-[#18212F] z-30 border-b-2 border-b-[#F2B84B] shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={handleToggleSidebar}
+              aria-label="Toggle navigation sidebar"
+              title="Toggle navigation menu"
+              className="p-1.5 rounded-none text-[#18212F] hover:bg-[#F2F4F7] hover:text-[#24408E] border border-transparent hover:border-[#DDE2EA] transition cursor-pointer shrink-0"
+            >
+              <Menu className="size-5" />
+            </button>
+            <span className="hidden md:inline text-[#5B6678] shrink-0">Portal:</span>
             <span className="font-bold text-[#24408E] uppercase tracking-wide truncate">
-              CampusSync Admin Portal | Tenant: Asia Pacific College
+              <span className="md:hidden">CampusSync Admin</span>
+              <span className="hidden md:inline">
+                CampusSync Admin Portal | Tenant: Asia Pacific College
+              </span>
             </span>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
             {/* Real-Time Notification Bell & Dropdown Drawer */}
             <div ref={notificationDrawerRef} className="relative">
               <button
@@ -3310,16 +3387,18 @@ export function CoordinatorInterface({
                 fetchAnnouncements();
                 void fetchSyndicationData();
               }}
-              className="px-3 py-1.5 rounded-none bg-white hover:bg-[#F2F4F7] text-[#18212F] border border-[#C9D0DB] font-medium flex items-center gap-1.5 cursor-pointer transition"
+              className="px-2.5 sm:px-3 py-1.5 rounded-none bg-white hover:bg-[#F2F4F7] text-[#18212F] border border-[#C9D0DB] font-medium flex items-center gap-1.5 cursor-pointer transition"
+              aria-label="Sync Queue"
+              title="Sync Queue"
             >
               <RefreshCw className={`size-3.5 text-[#24408E] ${loading ? "animate-spin" : ""}`} />
-              Sync Queue
+              <span className="hidden sm:inline">Sync Queue</span>
             </button>
           </div>
         </header>
 
         {dbError && (
-          <div className="px-6 py-2.5 bg-[#FBEDEC] border-b border-[#E2B3AF] text-xs text-[#B3261E] flex items-center justify-between gap-2 shrink-0">
+          <div className="px-4 sm:px-6 py-2.5 bg-[#FBEDEC] border-b border-[#E2B3AF] text-xs text-[#B3261E] flex flex-wrap items-center justify-between gap-2 shrink-0">
             <span className="flex items-center gap-2">
               <AlertCircle className="size-3.5 shrink-0 text-[#B3261E]" />
               {dbError}
@@ -3336,8 +3415,8 @@ export function CoordinatorInterface({
 
         {/* ── TAB 1: HOME ── */}
         {activeNav === "home" && (
-          <div className="flex-1 overflow-y-auto p-6 md:p-8 space-y-6">
-            <div className="rounded-none bg-[#EAEFFA] border border-[#C5D3F3] px-4 py-3 text-xs text-[#24408E] flex items-center justify-between">
+          <div className="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8 space-y-6">
+            <div className="rounded-none bg-[#EAEFFA] border border-[#C5D3F3] px-4 py-3 text-xs text-[#24408E] flex flex-wrap items-center justify-between gap-2">
               <span>
                 Welcome, <b>Admin Coordinator</b>. CampusSync governance services are active for AY 2026–2027.
               </span>
@@ -3522,9 +3601,13 @@ export function CoordinatorInterface({
 
             <div className="flex-1 flex min-h-0 w-full overflow-hidden">
             {/* LEFT COLUMN: Event Queue List */}
-            <div className="w-[390px] border-r border-[#DDE2EA] flex flex-col h-full bg-white shrink-0">
+            <div
+              className={`${
+                mobileShowProposalDetail && selectedEvent ? "hidden lg:flex" : "flex"
+              } w-full lg:w-[330px] xl:w-[385px] lg:border-r border-[#DDE2EA] flex-col h-full bg-white shrink-0`}
+            >
               <div className="p-4 border-b border-[#DDE2EA] space-y-3">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h1 className="text-base font-bold tracking-tight text-[#18212F] flex items-center gap-2">
                       Pending Approvals
@@ -3539,6 +3622,7 @@ export function CoordinatorInterface({
                       onClick={() => {
                         setReviewFilter("PENDING");
                         setSelectedEventId(null);
+                        setMobileShowProposalDetail(false);
                       }}
                       className={`px-2 py-1 rounded-none font-semibold cursor-pointer transition ${
                         reviewFilter === "PENDING"
@@ -3553,6 +3637,7 @@ export function CoordinatorInterface({
                       onClick={() => {
                         setReviewFilter("ALL");
                         setSelectedEventId(null);
+                        setMobileShowProposalDetail(false);
                       }}
                       className={`px-2 py-1 rounded-none font-semibold cursor-pointer transition ${
                         reviewFilter === "ALL"
@@ -3640,7 +3725,10 @@ export function CoordinatorInterface({
                   return (
                     <div
                       key={item.event_id}
-                      onClick={() => setSelectedEventId(item.event_id)}
+                      onClick={() => {
+                        setSelectedEventId(item.event_id);
+                        setMobileShowProposalDetail(true);
+                      }}
                       className={`p-4 rounded-none border transition-all cursor-pointer text-left ${
                         isSelected
                           ? "bg-[#EAEFFA] border-[#24408E] shadow-[inset_3px_0_0_#24408E]"
@@ -3778,11 +3866,30 @@ export function CoordinatorInterface({
 
             {/* RIGHT COLUMN: Detail & Decision Pane */}
             {selectedEvent ? (
-              <div className="flex-1 flex flex-col h-full overflow-y-auto bg-[#F2F4F7] text-left">
-                <div className="p-6 md:p-7 border-b border-[#DDE2EA] bg-white flex items-start justify-between gap-4">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2.5 mb-1">
-                      <h2 className="text-2xl font-bold tracking-tight text-[#18212F]">
+              <div
+                className={`${
+                  mobileShowProposalDetail ? "flex" : "hidden lg:flex"
+                } flex-1 min-w-0 flex-col h-full overflow-y-auto bg-[#F2F4F7] text-left`}
+              >
+                {/* Mobile / Narrow-Window Back-to-Queue Bar */}
+                <div className="lg:hidden sticky top-0 z-20 px-4 py-2.5 bg-white border-b border-[#DDE2EA] flex items-center justify-between gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setMobileShowProposalDetail(false)}
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#24408E] hover:underline cursor-pointer"
+                  >
+                    <ArrowLeft className="size-3.5" />
+                    Back to Proposal Queue
+                  </button>
+                  <span className="text-[11px] font-mono text-[#5B6678]">
+                    {triagedEvents.length} in queue
+                  </span>
+                </div>
+
+                <div className="p-4 sm:p-6 md:p-7 border-b border-[#DDE2EA] bg-white flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2 mb-1">
+                      <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-[#18212F]">
                         {selectedEvent.title}
                       </h2>
                       <span
@@ -3824,7 +3931,7 @@ export function CoordinatorInterface({
                   </button>
                 </div>
 
-                <div className="p-6 md:p-7 space-y-6 flex-1">
+                <div className="p-4 sm:p-6 md:p-7 space-y-6 flex-1">
                   {/* Priority Queue Rationale & Risk Flags Banner */}
                   {selectedTriage && (
                     <div className="p-4 rounded-none bg-white border border-[#C5D3F3] shadow-xs space-y-2">
@@ -4716,7 +4823,11 @@ export function CoordinatorInterface({
                 )}
               </div>
             ) : (
-              <div className="flex-1 flex flex-col items-center justify-center bg-[#F2F4F7] text-[#5B6678] p-8 text-center">
+              <div
+                className={`${
+                  mobileShowProposalDetail ? "flex" : "hidden lg:flex"
+                } flex-1 min-w-0 flex-col items-center justify-center bg-[#F2F4F7] text-[#5B6678] p-6 sm:p-8 text-center`}
+              >
                 <Inbox className="size-12 mb-3 text-[#24408E]/25" />
                 <p className="text-sm font-semibold text-[#18212F]">
                   {reviewFilter === "PENDING"
@@ -4745,7 +4856,7 @@ export function CoordinatorInterface({
 
         {/* ── TAB 3: SURVEYS & POST-EVENT EVALUATIONS (UC-04 & UC-06) ── */}
         {activeNav === "surveys" && (
-          <div className="flex-1 overflow-y-auto p-6 md:p-8 space-y-8 text-left">
+          <div className="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8 space-y-8 text-left">
             <div className="border-b border-[#DDE2EA] pb-4">
               <h1 className="text-lg font-bold text-[#18212F] flex items-center gap-2">
                 <Sparkles className="size-4 text-[#24408E]" /> Post-Event Evaluation Surveys & AI Diagnostics
@@ -4995,7 +5106,7 @@ export function CoordinatorInterface({
                           <input
                             value={q.text}
                             onChange={(e) => updateDraftQuestion(q.id, { text: e.target.value })}
-                            className="flex-1 min-w-[220px] p-1.5 rounded-none bg-white border border-[#C9D0DB] text-xs text-[#18212F] focus:border-[#24408E] outline-none"
+                            className="w-full sm:flex-1 min-w-0 p-1.5 rounded-none bg-white border border-[#C9D0DB] text-xs text-[#18212F] focus:border-[#24408E] outline-none"
                           />
                           <select
                             value={q.type}
@@ -5191,7 +5302,7 @@ export function CoordinatorInterface({
                           />
                         )}
 
-                        <div className="grid grid-cols-3 gap-2.5 pt-2 border-t border-[#DDE2EA] text-center">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2 border-t border-[#DDE2EA] text-center">
                           <div className="p-2.5 rounded-none bg-[#F7F8FA] border border-[#DDE2EA]">
                             <div className="text-[10px] text-[#5B6678]">
                               {isLiveResponses ? "Live Responses" : "Sample Responses"}
@@ -5244,7 +5355,7 @@ export function CoordinatorInterface({
                                 value={newFeedbackComment}
                                 onChange={(e) => setNewFeedbackComment(e.target.value)}
                                 placeholder="Add a real student feedback response to include in AI analysis..."
-                                className="flex-1 min-w-[200px] p-2 rounded-none bg-white border border-[#C9D0DB] text-xs text-[#18212F] placeholder:text-[#6B778A] focus:border-[#24408E] outline-none"
+                                className="w-full sm:flex-1 min-w-0 p-2 rounded-none bg-white border border-[#C9D0DB] text-xs text-[#18212F] placeholder:text-[#6B778A] focus:border-[#24408E] outline-none"
                               />
                               <button
                                 type="button"
@@ -5369,7 +5480,7 @@ export function CoordinatorInterface({
 
         {/* ── TAB 5: ACCOUNT MANAGEMENT (CONNECTED TO FACILITATOR PORTAL USERS) ── */}
         {activeNav === "accounts" && (
-          <div className="flex-1 overflow-y-auto p-6 md:p-8 space-y-6">
+          <div className="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8 space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#DDE2EA] pb-4 text-left">
               <div>
                 <h1 className="text-lg font-bold text-[#18212F]">
@@ -5435,7 +5546,7 @@ export function CoordinatorInterface({
 
         {/* ── TAB 6: ENGAGEMENT ANALYTICS (STUDENT PUSHED EMAILS & SURVEY ENGAGEMENT) ── */}
         {activeNav === "engagement" && (
-          <div className="flex-1 overflow-y-auto p-6 md:p-8 space-y-6 text-left">
+          <div className="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8 space-y-6 text-left">
             {/* Header */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#DDE2EA] pb-4">
               <div>
@@ -5805,8 +5916,8 @@ export function CoordinatorInterface({
 
       {/* Revision Modal */}
       {showRevisionModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#18212F]/50 backdrop-blur-xs">
-          <div className="w-full max-w-md rounded-none bg-white border border-[#DDE2EA] p-6 shadow-xl text-left">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#18212F]/50 backdrop-blur-xs">
+          <div className="w-full max-w-md max-h-[92dvh] overflow-y-auto rounded-none bg-white border border-[#DDE2EA] p-5 sm:p-6 shadow-xl text-left">
             <h3 className="text-base font-bold text-[#18212F] mb-2">Request Revisions</h3>
             <p className="text-xs text-[#5B6678] mb-4">
               Enter the feedback or document corrections required by the SAO Office:
