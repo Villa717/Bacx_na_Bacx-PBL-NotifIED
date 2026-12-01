@@ -16,8 +16,6 @@ import {
   Home,
   FilePlus2,
   FolderKanban,
-  PanelLeftClose,
-  PanelLeftOpen,
   Megaphone,
   BellRing,
   Pencil,
@@ -730,14 +728,6 @@ export function FacilitatorInterface({
               )}
             </div>
 
-            <button
-              type="button"
-              onClick={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
-              title={isSidebarCollapsed ? "Expand Sidebar" : "Collapse Sidebar"}
-              className="hidden lg:inline-flex p-1.5 rounded-none text-[#B8C3E3] hover:text-white hover:bg-white/10 transition cursor-pointer shrink-0"
-            >
-              {isSidebarCollapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
-            </button>
             <button
               type="button"
               onClick={() => setIsMobileSidebarOpen(false)}
