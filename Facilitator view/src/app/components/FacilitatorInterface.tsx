@@ -23,6 +23,7 @@ import {
   Pencil,
   ArrowLeft,
   ExternalLink,
+  Menu,
 } from "lucide-react";
 import { supabase } from "../../lib/supabase";
 import {
@@ -128,6 +129,40 @@ export function FacilitatorInterface({
   // Always lands on Home upon logging in
   const [activeNav, setActiveNav] = useState<"home" | "submit" | "submitted">("home");
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const handleViewportChange = (e: MediaQueryListEvent) => {
+      if (e.matches) {
+        setIsMobileSidebarOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setIsMobileSidebarOpen(false);
+      }
+    };
+    mq.addEventListener("change", handleViewportChange);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      mq.removeEventListener("change", handleViewportChange);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, []);
+
+  const handleToggleSidebar = () => {
+    if (typeof window !== "undefined" && window.innerWidth >= 1024) {
+      setIsSidebarCollapsed((prev) => !prev);
+    } else {
+      setIsMobileSidebarOpen((prev) => !prev);
+    }
+  };
+
+  const handleSelectNav = (nav: "home" | "submit" | "submitted") => {
+    setActiveNav(nav);
+    setIsMobileSidebarOpen(false);
+  };
 
   const [events, setEvents] = useState<any[]>([]);
   const [announcements, setAnnouncements] = useState<AnnouncementItem[]>(DEFAULT_SYSTEM_ANNOUNCEMENTS);
@@ -657,22 +692,35 @@ export function FacilitatorInterface({
     return "bg-[#EAEFFA] text-[#24408E] border-[#C5D3F3]";
   };
 
+  const compactSidebar = isSidebarCollapsed && !isMobileSidebarOpen;
+
   return (
-    <div className="h-screen w-full flex overflow-hidden bg-[#F2F4F7] text-[#18212F] font-sans">
-      {/* ── INSTITUTIONAL BLUE COLLAPSIBLE LEFT SIDEBAR NAVIGATION ── */}
+    <div className="h-full w-full flex overflow-hidden bg-[#F2F4F7] text-[#18212F] font-sans relative">
+      {/* Mobile / Narrow-Window Drawer Backdrop */}
+      {isMobileSidebarOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-[#18212F]/50 lg:hidden"
+          onClick={() => setIsMobileSidebarOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
+      {/* ── INSTITUTIONAL BLUE RAMS-STYLE RESPONSIVE SIDEBAR NAVIGATION ── */}
       <aside
-        className={`${
-          isSidebarCollapsed ? "w-20" : "w-64"
-        } bg-[#1C2D63] border-r border-[#162452] text-white flex flex-col justify-between shrink-0 select-none transition-all duration-200`}
+        className={`fixed inset-y-0 left-0 z-50 w-64 ${
+          isSidebarCollapsed ? "lg:w-20" : "lg:w-64"
+        } bg-[#1C2D63] border-r border-[#162452] text-white flex flex-col justify-between shrink-0 select-none transition-all duration-200 lg:static lg:translate-x-0 ${
+          isMobileSidebarOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full"
+        }`}
       >
-        <div>
-          {/* Institutional Brand Header + Collapse Toggle */}
-          <div className="p-4 border-b border-white/10 bg-[#162452] flex items-center justify-between gap-2">
+        <div className="flex flex-col min-h-0 flex-1">
+          {/* Institutional Brand Header + Collapse/Close Toggle */}
+          <div className="p-4 border-b border-white/10 bg-[#162452] flex items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-3 min-w-0">
               <div className="size-9 rounded-none bg-[#24408E] border border-[#F2B84B]/50 flex items-center justify-center font-black text-[#F2B84B] text-lg shrink-0">
                 C
               </div>
-              {!isSidebarCollapsed && (
+              {!compactSidebar && (
                 <div className="min-w-0 text-left">
                   <div className="font-bold text-sm tracking-tight text-white truncate">CampusSync</div>
                   <div className="text-[10px] font-mono text-[#B8C3E3] tracking-wider uppercase truncate">
@@ -686,16 +734,24 @@ export function FacilitatorInterface({
               type="button"
               onClick={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
               title={isSidebarCollapsed ? "Expand Sidebar" : "Collapse Sidebar"}
-              className="p-1.5 rounded-none text-[#B8C3E3] hover:text-white hover:bg-white/10 transition cursor-pointer shrink-0"
+              className="hidden lg:inline-flex p-1.5 rounded-none text-[#B8C3E3] hover:text-white hover:bg-white/10 transition cursor-pointer shrink-0"
             >
               {isSidebarCollapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsMobileSidebarOpen(false)}
+              aria-label="Close navigation menu"
+              className="lg:hidden p-1.5 rounded-none text-[#B8C3E3] hover:text-white hover:bg-white/10 transition cursor-pointer shrink-0"
+            >
+              <X className="size-4" />
             </button>
           </div>
 
           {/* Categorized Navigation Menu */}
-          <nav className="py-4 px-2 space-y-5">
+          <nav className="py-4 px-2 space-y-5 overflow-y-auto flex-1">
             <div>
-              {!isSidebarCollapsed && (
+              {!compactSidebar && (
                 <div className="px-3 mb-1.5 text-[10px] font-semibold tracking-wider text-[#B8C3E3] uppercase">
                   OVERVIEW
                 </div>
@@ -703,9 +759,9 @@ export function FacilitatorInterface({
               <button
                 type="button"
                 title="Home"
-                onClick={() => setActiveNav("home")}
+                onClick={() => handleSelectNav("home")}
                 className={`w-full px-3 py-2.5 rounded-none text-xs flex items-center ${
-                  isSidebarCollapsed ? "justify-center relative" : "justify-between"
+                  compactSidebar ? "justify-center relative" : "justify-between"
                 } transition-colors cursor-pointer ${
                   activeNav === "home"
                     ? "bg-white/15 text-white font-semibold shadow-[inset_3px_0_0_#F2B84B]"
@@ -714,12 +770,12 @@ export function FacilitatorInterface({
               >
                 <span className="flex items-center gap-3">
                   <Home className="size-4 text-[#F2B84B] shrink-0" />
-                  {!isSidebarCollapsed && <span>Home</span>}
+                  {!compactSidebar && <span>Home</span>}
                 </span>
                 {revisionEvents.length > 0 && (
                   <span
                     className={`${
-                      isSidebarCollapsed ? "absolute top-1.5 right-2 px-1 text-[9px]" : "px-1.5 py-0.5 text-[10px]"
+                      compactSidebar ? "absolute top-1.5 right-2 px-1 text-[9px]" : "px-1.5 py-0.5 text-[10px]"
                     } rounded-none font-bold bg-[#F2B84B] text-[#1C2D63]`}
                   >
                     {revisionEvents.length}
@@ -729,7 +785,7 @@ export function FacilitatorInterface({
             </div>
 
             <div>
-              {!isSidebarCollapsed && (
+              {!compactSidebar && (
                 <div className="px-3 mb-1.5 text-[10px] font-semibold tracking-wider text-[#B8C3E3] uppercase">
                   PROPOSAL WORKSPACE
                 </div>
@@ -737,9 +793,9 @@ export function FacilitatorInterface({
               <button
                 type="button"
                 title={editingEvent ? "Edit Revision Proposal" : "Submit Proposal"}
-                onClick={() => setActiveNav("submit")}
+                onClick={() => handleSelectNav("submit")}
                 className={`w-full px-3 py-2.5 rounded-none text-xs flex items-center ${
-                  isSidebarCollapsed ? "justify-center" : "gap-3"
+                  compactSidebar ? "justify-center" : "gap-3"
                 } transition-colors cursor-pointer ${
                   activeNav === "submit"
                     ? "bg-white/15 text-white font-semibold shadow-[inset_3px_0_0_#F2B84B]"
@@ -747,7 +803,7 @@ export function FacilitatorInterface({
                 }`}
               >
                 <FilePlus2 className="size-4 text-[#F2B84B] shrink-0" />
-                {!isSidebarCollapsed && (
+                {!compactSidebar && (
                   <span>{editingEvent ? "Edit & Resubmit" : "Submit Proposal"}</span>
                 )}
               </button>
@@ -755,9 +811,9 @@ export function FacilitatorInterface({
               <button
                 type="button"
                 title="Your Submitted Proposals"
-                onClick={() => setActiveNav("submitted")}
+                onClick={() => handleSelectNav("submitted")}
                 className={`w-full px-3 py-2.5 mt-0.5 rounded-none text-xs flex items-center ${
-                  isSidebarCollapsed ? "justify-center relative" : "justify-between"
+                  compactSidebar ? "justify-center relative" : "justify-between"
                 } transition-colors cursor-pointer ${
                   activeNav === "submitted"
                     ? "bg-white/15 text-white font-semibold shadow-[inset_3px_0_0_#F2B84B]"
@@ -766,9 +822,9 @@ export function FacilitatorInterface({
               >
                 <span className="flex items-center gap-3">
                   <FolderKanban className="size-4 text-[#F2B84B] shrink-0" />
-                  {!isSidebarCollapsed && <span>Your Submitted Proposals</span>}
+                  {!compactSidebar && <span>Your Submitted Proposals</span>}
                 </span>
-                {events.length > 0 && !isSidebarCollapsed && (
+                {events.length > 0 && !compactSidebar && (
                   <span className="px-1.5 py-0.5 rounded-none text-[10px] font-semibold bg-white/15 text-white">
                     {events.length}
                   </span>
@@ -779,8 +835,8 @@ export function FacilitatorInterface({
         </div>
 
         {/* Bottom Profile & Logout */}
-        <div className="p-4 border-t border-white/10 bg-[#162452] space-y-3">
-          {!isSidebarCollapsed && (
+        <div className="p-4 border-t border-white/10 bg-[#162452] space-y-3 shrink-0">
+          {!compactSidebar && (
             <div className="text-left">
               <div className="text-[10px] font-mono text-[#7CE3B0] uppercase">● Activity Facilitator</div>
               <div className="text-xs font-semibold text-white truncate">
@@ -798,42 +854,54 @@ export function FacilitatorInterface({
               className="w-full py-2 px-3 rounded-none bg-white/10 hover:bg-white/20 text-white transition-colors flex items-center justify-center gap-1.5 text-xs font-medium cursor-pointer border border-white/20"
             >
               <LogOut className="size-3.5 shrink-0" />
-              {!isSidebarCollapsed && <span>Exit to Login</span>}
+              {!compactSidebar && <span>Exit to Login</span>}
             </button>
           )}
         </div>
       </aside>
 
       {/* ── MAIN WORKSPACE CONTAINER (WHITE & BLUE) ── */}
-      <div className="flex-1 flex flex-col h-full overflow-hidden">
-        {/* Crisp White Top Bar */}
-        <div className="px-6 md:px-8 py-4 border-b border-[#DDE2EA] bg-white flex items-center justify-between shrink-0">
-          <div className="text-left">
-            <h1 className="text-base font-bold tracking-tight text-[#18212F]">
-              CampusSync Event Proposal Portal
-            </h1>
-            <p className="text-xs text-[#5B6678]">
-              Submit event proposals, revise flagged items, and track clearance approvals in real-time.
-            </p>
+      <div className="flex-1 min-w-0 flex flex-col h-full overflow-hidden">
+        {/* Crisp White RAMS-Style Top Bar */}
+        <header className="px-3 sm:px-6 md:px-8 py-3 border-b-2 border-b-[#F2B84B] bg-white flex items-center justify-between gap-3 shrink-0 z-30">
+          <div className="flex items-center gap-2.5 min-w-0 text-left">
+            <button
+              type="button"
+              onClick={handleToggleSidebar}
+              aria-label="Toggle navigation sidebar"
+              title="Toggle navigation menu"
+              className="p-1.5 rounded-none text-[#18212F] hover:bg-[#F2F4F7] hover:text-[#24408E] border border-transparent hover:border-[#DDE2EA] transition cursor-pointer shrink-0"
+            >
+              <Menu className="size-5" />
+            </button>
+            <div className="min-w-0">
+              <h1 className="text-sm sm:text-base font-bold tracking-tight text-[#18212F] truncate">
+                CampusSync Event Proposal Portal
+              </h1>
+              <p className="hidden sm:block text-xs text-[#5B6678] truncate">
+                Submit event proposals, revise flagged items, and track clearance approvals in real-time.
+              </p>
+            </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               onClick={() => {
                 fetchMyEvents();
                 fetchAnnouncements();
               }}
-              className="px-3 py-1.5 rounded-none border border-[#C9D0DB] bg-white hover:bg-[#F2F4F7] text-[#18212F] transition-colors flex items-center gap-2 text-xs font-medium cursor-pointer"
+              aria-label="Refresh proposals"
+              className="px-2.5 sm:px-3 py-1.5 rounded-none border border-[#C9D0DB] bg-white hover:bg-[#F2F4F7] text-[#18212F] transition-colors flex items-center gap-1.5 text-xs font-medium cursor-pointer"
             >
               <RefreshCw className={`size-3.5 text-[#24408E] ${loading ? "animate-spin" : ""}`} />
-              Refresh
+              <span className="hidden sm:inline">Refresh</span>
             </button>
           </div>
-        </div>
+        </header>
 
         {/* ── TAB 1: HOME (ANNOUNCEMENTS, REVISION DEADLINES & SYSTEM NOTICES) ── */}
         {activeNav === "home" && (
-          <div className="flex-1 overflow-y-auto p-6 md:p-8 space-y-6">
-            <div className="rounded-none bg-[#EAEFFA] border border-[#C5D3F3] px-4 py-3 text-xs text-[#24408E] flex items-center justify-between">
+          <div className="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8 space-y-6">
+            <div className="rounded-none bg-[#EAEFFA] border border-[#C5D3F3] px-4 py-3 text-xs text-[#24408E] flex flex-wrap items-center justify-between gap-2">
               <span>
                 Welcome back, <b>{currentUser?.full_name || "Facilitator"}</b>! Stay updated on SAO clearance deadlines and revision requests below.
               </span>
@@ -941,8 +1009,8 @@ export function FacilitatorInterface({
 
         {/* ── TAB 2: CLEAN PROPOSAL SUBMISSION / EDIT FORM (NO AI UI) ── */}
         {activeNav === "submit" && (
-          <div className="flex-1 overflow-y-auto p-6 md:p-8">
-            <div className="max-w-3xl mx-auto rounded-none bg-white border border-[#DDE2EA] p-6 shadow-xs h-fit space-y-4">
+          <div className="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8">
+            <div className="max-w-3xl mx-auto rounded-none bg-white border border-[#DDE2EA] p-4 sm:p-6 shadow-xs h-fit space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DDE2EA] pb-3">
                 <h2 className="text-xs font-bold tracking-wider text-[#24408E] uppercase flex items-center gap-2">
                   {editingEvent ? (
@@ -1008,7 +1076,7 @@ export function FacilitatorInterface({
                   />
                 </div>
 
-                <div className="grid grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
                     <label className="text-xs font-semibold text-[#18212F] block mb-1">Date *</label>
                     <input
@@ -1116,10 +1184,10 @@ export function FacilitatorInterface({
                 </div>
 
                 {/* Standard Supporting Document Uploads (No AI Controls on Facilitator Side) */}
-                <div className="p-4 rounded-none bg-[#F7F8FA] border border-[#DDE2EA] space-y-2.5 mt-3">
-                  <div className="flex items-center justify-between border-b border-[#DDE2EA] pb-2">
+                <div className="p-3.5 sm:p-4 rounded-none bg-[#F7F8FA] border border-[#DDE2EA] space-y-2.5 mt-3">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-[#DDE2EA] pb-2">
                     <span className="text-xs font-bold text-[#18212F] uppercase tracking-wider flex items-center gap-1.5">
-                      <Paperclip className="size-3.5 text-[#24408E]" /> Clearance Documents & Attachments
+                      <Paperclip className="size-3.5 text-[#24408E] shrink-0" /> Clearance Documents & Attachments
                     </span>
                     <span className="text-[11px] text-[#5B6678]">PDF, PNG, or JPEG</span>
                   </div>
@@ -1128,11 +1196,13 @@ export function FacilitatorInterface({
                   </p>
 
                   {/* Signed APF Form (Strictly Required) */}
-                  <div className="flex items-center justify-between p-2.5 rounded-none bg-white border border-[#DDE2EA] hover:border-[#24408E]/50 transition">
-                    <label className="flex items-center gap-2 text-xs text-[#18212F] cursor-pointer flex-1 min-w-0">
-                      <Paperclip className="size-3.5 text-[#24408E] shrink-0" />
-                      <span className="font-medium shrink-0">Signed APF Form (SAO-TEMP1) *</span>
-                      <span className="text-[11px] text-[#1F7A4D] font-mono truncate ml-auto mr-2">
+                  <div className="flex items-center justify-between gap-2 p-2.5 rounded-none bg-white border border-[#DDE2EA] hover:border-[#24408E]/50 transition">
+                    <label className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2 text-xs text-[#18212F] cursor-pointer flex-1 min-w-0">
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Paperclip className="size-3.5 text-[#24408E] shrink-0" />
+                        <span className="font-medium">Signed APF Form (SAO-TEMP1) *</span>
+                      </span>
+                      <span className="text-[11px] text-[#1F7A4D] font-mono truncate sm:ml-auto sm:mr-2 pl-5 sm:pl-0">
                         {apfFile
                           ? apfFile.name
                           : existingCarriedFiles[0]
@@ -1164,13 +1234,15 @@ export function FacilitatorInterface({
                   </div>
 
                   {/* Conditional Requisition Form (RF) */}
-                  <div className="flex items-center justify-between p-2.5 rounded-none bg-white border border-[#DDE2EA] hover:border-[#24408E]/50 transition">
-                    <label className="flex items-center gap-2 text-xs text-[#18212F] cursor-pointer flex-1 min-w-0">
-                      <Paperclip className="size-3.5 text-[#24408E] shrink-0" />
-                      <span className="font-medium shrink-0">
-                        Requisition Form (RF — Only if Budget / Purchases Needed)
+                  <div className="flex items-center justify-between gap-2 p-2.5 rounded-none bg-white border border-[#DDE2EA] hover:border-[#24408E]/50 transition">
+                    <label className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2 text-xs text-[#18212F] cursor-pointer flex-1 min-w-0">
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Paperclip className="size-3.5 text-[#24408E] shrink-0" />
+                        <span className="font-medium">
+                          Requisition Form (RF — Only if Budget / Purchases Needed)
+                        </span>
                       </span>
-                      <span className="text-[11px] text-[#1F7A4D] font-mono truncate ml-auto mr-2">
+                      <span className="text-[11px] text-[#1F7A4D] font-mono truncate sm:ml-auto sm:mr-2 pl-5 sm:pl-0">
                         {requisitionFile ? requisitionFile.name : "Optional / If Separate from APF"}
                       </span>
                       <input
@@ -1198,11 +1270,13 @@ export function FacilitatorInterface({
                   </div>
 
                   {/* Participant Waivers (Conditional) */}
-                  <div className="flex items-center justify-between p-2.5 rounded-none bg-white border border-[#DDE2EA] hover:border-[#24408E]/50 transition">
-                    <label className="flex items-center gap-2 text-xs text-[#18212F] cursor-pointer flex-1 min-w-0">
-                      <Paperclip className="size-3.5 text-[#24408E] shrink-0" />
-                      <span className="font-medium shrink-0">Participant Waivers (Only if Off-Campus / MPH1)</span>
-                      <span className="text-[11px] text-[#1F7A4D] font-mono truncate ml-auto mr-2">
+                  <div className="flex items-center justify-between gap-2 p-2.5 rounded-none bg-white border border-[#DDE2EA] hover:border-[#24408E]/50 transition">
+                    <label className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2 text-xs text-[#18212F] cursor-pointer flex-1 min-w-0">
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Paperclip className="size-3.5 text-[#24408E] shrink-0" />
+                        <span className="font-medium">Participant Waivers (Only if Off-Campus / MPH1)</span>
+                      </span>
+                      <span className="text-[11px] text-[#1F7A4D] font-mono truncate sm:ml-auto sm:mr-2 pl-5 sm:pl-0">
                         {waiverFile ? waiverFile.name : "Optional / As Needed"}
                       </span>
                       <input
@@ -1230,13 +1304,15 @@ export function FacilitatorInterface({
                   </div>
 
                   {/* Additional Supporting Forms (Conditional) */}
-                  <div className="flex items-center justify-between p-2.5 rounded-none bg-white border border-[#DDE2EA] hover:border-[#24408E]/50 transition">
-                    <label className="flex items-center gap-2 text-xs text-[#18212F] cursor-pointer flex-1 min-w-0">
-                      <Paperclip className="size-3.5 text-[#24408E] shrink-0" />
-                      <span className="font-medium shrink-0">
-                        Other Supporting Forms (Borrowing / External Co-Org — As Needed)
+                  <div className="flex items-center justify-between gap-2 p-2.5 rounded-none bg-white border border-[#DDE2EA] hover:border-[#24408E]/50 transition">
+                    <label className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2 text-xs text-[#18212F] cursor-pointer flex-1 min-w-0">
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Paperclip className="size-3.5 text-[#24408E] shrink-0" />
+                        <span className="font-medium">
+                          Other Supporting Forms (Borrowing / External Co-Org — As Needed)
+                        </span>
                       </span>
-                      <span className="text-[11px] text-[#1F7A4D] font-mono truncate ml-auto mr-2">
+                      <span className="text-[11px] text-[#1F7A4D] font-mono truncate sm:ml-auto sm:mr-2 pl-5 sm:pl-0">
                         {supportingFile ? supportingFile.name : "Optional / As Needed"}
                       </span>
                       <input
@@ -1265,7 +1341,7 @@ export function FacilitatorInterface({
                 </div>
 
                 {/* Single Standard Submit Button */}
-                <div className="flex items-center gap-3 pt-2">
+                <div className="flex flex-wrap items-center gap-2.5 pt-2">
                   {editingEvent && (
                     <button
                       type="button"
@@ -1281,7 +1357,7 @@ export function FacilitatorInterface({
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="flex-1 py-2.5 px-4 rounded-none font-bold text-xs flex items-center justify-center gap-2 transition-all bg-[#24408E] hover:bg-[#1B3270] text-white shadow-xs cursor-pointer disabled:opacity-50"
+                    className="flex-1 min-w-[200px] py-2.5 px-4 rounded-none font-bold text-xs flex items-center justify-center gap-2 transition-all bg-[#24408E] hover:bg-[#1B3270] text-white shadow-xs cursor-pointer disabled:opacity-50"
                   >
                     <Send className="size-3.5" />
                     {submitting
@@ -1300,7 +1376,7 @@ export function FacilitatorInterface({
 
         {/* ── TAB 3: YOUR SUBMITTED PROPOSALS ── */}
         {activeNav === "submitted" && (
-          <div className="flex-1 overflow-y-auto p-6 md:p-8">
+          <div className="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8">
             <div className="max-w-5xl mx-auto flex flex-col">
               <div className="flex items-center justify-between mb-4">
                 <h2 className="text-xs font-bold tracking-wider text-[#24408E] uppercase">
@@ -1377,11 +1453,11 @@ export function FacilitatorInterface({
                                   const url = carriedAttachmentToBlobUrl(att);
                                   if (url) window.open(url, "_blank", "noopener,noreferrer");
                                 }}
-                                className="px-2.5 py-1 rounded-none bg-[#F7F8FA] hover:bg-[#EAEFFA] border border-[#DDE2EA] text-[11px] text-[#24408E] font-medium flex items-center gap-1.5 cursor-pointer"
+                                className="max-w-full px-2.5 py-1 rounded-none bg-[#F7F8FA] hover:bg-[#EAEFFA] border border-[#DDE2EA] text-[11px] text-[#24408E] font-medium flex items-center gap-1.5 cursor-pointer"
                               >
-                                <Paperclip className="size-3" />
-                                <span className="truncate max-w-[200px]">{att.name}</span>
-                                <ExternalLink className="size-3" />
+                                <Paperclip className="size-3 shrink-0" />
+                                <span className="truncate max-w-[180px] sm:max-w-[240px]">{att.name}</span>
+                                <ExternalLink className="size-3 shrink-0" />
                               </button>
                             ))}
                           </div>
@@ -1412,9 +1488,9 @@ export function FacilitatorInterface({
                         {/* Cryptographic Clearance Seal & Mobile Syndication */}
                         {item.status === "approved" && (
                           <div className="p-3 rounded-none bg-[#E6F3EC] border border-[#B6DFC8] text-xs space-y-1.5 mt-2.5">
-                            <div className="flex items-center justify-between">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
                               <span className="text-[#1F7A4D] font-bold text-[11px] flex items-center gap-1.5">
-                                <ShieldCheck className="size-3.5" /> Institutional Clearance Endorsement
+                                <ShieldCheck className="size-3.5 shrink-0" /> Institutional Clearance Endorsement
                               </span>
                               <span className="text-[9px] px-2 py-0.5 rounded-none bg-white text-[#1F7A4D] border border-[#B6DFC8] font-semibold">
                                 RA 8792 Signed
@@ -1425,7 +1501,7 @@ export function FacilitatorInterface({
                               {item.clearance_hash ||
                                 "7f83b1657ff1fc53b92dc18148a1d65dfc2d4b1fa3d677284addd200126d9069"}
                             </div>
-                            <div className="flex items-center justify-between text-[10px] text-[#5B6678]">
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-[#5B6678]">
                               <span>Status: Endorsed by Coordinator</span>
                               <span className="text-[#1F7A4D] font-semibold">
                                 ✓ Live on Campus Mobile App
