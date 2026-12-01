@@ -245,37 +245,37 @@ export default function App() {
   if (!isLoggedIn) {
     return (
       <div
-        className="min-h-screen w-full relative flex flex-col justify-between p-6 md:p-10 font-sans text-white bg-[#0B132B] bg-cover bg-center overflow-x-hidden"
+        className="min-h-[100dvh] w-full relative flex flex-col justify-between p-4 sm:p-6 md:p-10 font-sans text-white bg-[#0B132B] bg-cover bg-center overflow-x-hidden"
         style={{ backgroundImage: `url(${facilitatorBg})` }}
       >
         {/* ── Top Header Navigation ── */}
-        <header className="w-full flex items-center justify-between z-10 shrink-0">
+        <header className="w-full flex flex-wrap items-center justify-between gap-3 z-10 shrink-0">
           {/* Brand Mark with Accent C */}
-          <div className="flex items-center gap-3">
-            <div className="size-9 rounded-none bg-[#0B132B] flex items-center justify-center font-black text-[#FFD000] text-lg border border-white/10 shadow-md">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="size-9 rounded-none bg-[#0B132B] flex items-center justify-center font-black text-[#FFD000] text-lg border border-white/10 shadow-md shrink-0">
               C
             </div>
-            <div className="text-left">
+            <div className="text-left min-w-0">
               <div className="flex items-center gap-2">
                 <span className="font-black text-lg text-white tracking-tight">CampusSync</span>
                 <span className="rounded-none bg-[#0B132B] text-[#FFD000] text-[10px] font-mono font-bold px-2 py-0.5 uppercase tracking-wider border border-white/10">
                   FACILITATOR
                 </span>
               </div>
-              <p className="text-[11px] text-white/80 font-medium">Multi-Tenant Campus Clearance System</p>
+              <p className="text-[11px] text-white/80 font-medium truncate">Multi-Tenant Campus Clearance System</p>
             </div>
           </div>
 
           {/* Institutional Telemetry Status Badge */}
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-none bg-[#0B132B] border border-white/15 text-white text-xs font-semibold shadow-md">
-            <span className="size-2 rounded-none bg-blue-500"></span>
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-none bg-[#0B132B] border border-white/15 text-white text-[11px] sm:text-xs font-semibold shadow-md">
+            <span className="size-2 rounded-none bg-blue-500 shrink-0"></span>
             CAMPUSSYNC: FACILITATOR PORTAL
           </div>
         </header>
 
         {/* ── Main Left-Weighted Auth Terminal ── */}
-        <main className="w-full my-auto py-8 z-10 flex items-center justify-start lg:pl-16">
-          <div className="w-full max-w-[440px] rounded-none bg-[#0E1528] border border-white/10 shadow-2xl p-8 md:p-10 text-left">
+        <main className="w-full my-auto py-6 sm:py-8 z-10 flex items-center justify-center lg:justify-start lg:pl-16">
+          <div className="w-full max-w-[440px] rounded-none bg-[#0E1528] border border-white/10 shadow-2xl p-6 sm:p-8 md:p-10 text-left">
             {/* Terminal Meta Header */}
             <div className="flex items-center justify-between text-[10px] font-mono tracking-widest text-[#FFD000] mb-3 uppercase">
               <span>AUTHORIZED PROPOSAL DRAFTING</span>
@@ -459,8 +459,8 @@ export default function App() {
   }
 
   return (
-    <div className="h-screen w-screen flex flex-col bg-[#0B132B] overflow-hidden">
-      <main className="flex-1 flex overflow-hidden">
+    <div className="h-[100dvh] w-full flex flex-col bg-[#0B132B] overflow-hidden">
+      <main className="flex-1 flex min-w-0 overflow-hidden">
         <FacilitatorInterface onLogout={handleLogout} currentUser={currentUser} />
       </main>
     </div>
