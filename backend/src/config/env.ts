@@ -108,7 +108,7 @@ export const env = {
   supabaseAnonKey: trimEnv(process.env.SUPABASE_ANON_KEY),
   supabaseStorageBucket: trimEnv(process.env.SUPABASE_STORAGE_BUCKET) || "proposal-documents",
   publicSurveyBaseUrl: (
-    trimEnv(process.env.PUBLIC_SURVEY_BASE_URL) || "https://adminview-eight.vercel.app"
+    trimEnv(process.env.PUBLIC_SURVEY_BASE_URL) || "URL"
   ).replace(/\/$/, ""),
   requireLiveEmail: trimEnv(process.env.REQUIRE_LIVE_EMAIL).toLowerCase() === "true",
   smtp: smtpConfig,
