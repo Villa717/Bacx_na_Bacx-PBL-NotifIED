@@ -14,7 +14,7 @@ function resolvePrimaryGeminiModel(): string {
   const configured = trimEnv(process.env.GEMINI_MODEL).replace(/^models\//, "");
   // Automatically upgrade any unset or retired pre-3.x Gemini model string to gemini-3.8-flash
   if (!configured || /^gemini-(1|2)\./i.test(configured)) {
-    return "ai-model";
+    return "gemini-3.8-flash";
   }
   return configured;
 }
