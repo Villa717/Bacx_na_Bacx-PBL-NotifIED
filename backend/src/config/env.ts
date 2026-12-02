@@ -103,7 +103,7 @@ export const env = {
     "gemini-3.5-flash-lite",
     "gemini-3.1-flash-lite",
   ].filter((m, idx, arr) => Boolean(m) && arr.indexOf(m) === idx),
-  supabaseUrl: trimEnv(process.env.SUPABASE_URL) || "URL",
+  supabaseUrl: trimEnv(process.env.SUPABASE_URL) || "https://zloybmlteeihnvpabuuy.supabase.co",
   supabaseServiceRoleKey: trimEnv(process.env.SUPABASE_SERVICE_ROLE_KEY),
   supabaseAnonKey: trimEnv(process.env.SUPABASE_ANON_KEY),
   supabaseStorageBucket: trimEnv(process.env.SUPABASE_STORAGE_BUCKET) || "proposal-documents",
