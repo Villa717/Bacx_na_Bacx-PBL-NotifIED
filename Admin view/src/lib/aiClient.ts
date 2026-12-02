@@ -8,7 +8,7 @@ const ENV_API_URL = (
   .trim()
   .replace(/\/$/, "");
 
-const DEFAULT_DEPLOYED_BACKEND_URL = "https://bacxnabacx-pbl-notified-backend.vercel.app";
+const DEFAULT_DEPLOYED_BACKEND_URL = "URL";
 
 export const DEFAULT_STORAGE_BUCKET = "proposal-documents";
 
